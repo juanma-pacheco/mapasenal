@@ -26,6 +26,7 @@ import android.widget.Toast;
 import com.google.ar.core.Anchor;
 import com.google.ar.core.ArCoreApk;
 import com.google.ar.core.Camera;
+import com.google.ar.core.CameraConfig;
 import com.google.ar.core.Config;
 import com.google.ar.core.Frame;
 import com.google.ar.core.Pose;
@@ -51,6 +52,7 @@ import javax.microedition.khronos.opengles.GL10;
 import app.mapasenal.R;
 import app.mapasenal.ar.BackgroundRenderer;
 import app.mapasenal.ar.DisplayRotationHelper;
+import app.mapasenal.capture.DebugRecorder;
 import app.mapasenal.capture.DepthCollector;
 import app.mapasenal.capture.SessionStore;
 import app.mapasenal.capture.SignalSampler;
@@ -82,6 +84,9 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
     private volatile int voxelCount;
     private DepthCollector depth;
     private SignalSampler sampler;
+    /** Registro de depuración que va con la medición (ver DebugRecorder). */
+    private DebugRecorder recorder;
+    private boolean recorderHandedOff;
     private boolean depthSupported;
 
     private volatile boolean tracking;
@@ -154,6 +159,38 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         depth = new DepthCollector(store);
         sampler = new SignalSampler(this, () -> tracking ? currentRef : null);
         startTime = SystemClock.elapsedRealtime();
+        recorder = new DebugRecorder(this, SessionStore.newDebugDir(this));
+        recordStaticInfo();
+    }
+
+    private void recordStaticInfo() {
+        try {
+            JSONObject dev = new JSONObject();
+            dev.put("manufacturer", Build.MANUFACTURER);
+            dev.put("model", Build.MODEL);
+            dev.put("hardware", Build.HARDWARE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dev.put("soc", Build.SOC_MODEL);
+            dev.put("android", Build.VERSION.RELEASE);
+            dev.put("sdk", Build.VERSION.SDK_INT);
+            recorder.put("device", dev);
+            try {
+                recorder.put("arcore", getPackageManager().getPackageInfo("com.google.ar.core", 0).versionName);
+            } catch (Exception e) {
+                recorder.put("arcore", "?");
+            }
+            JSONObject params = new JSONObject();
+            params.put("depthMaxRange", depth.maxRange);
+            params.put("depthMinRange", depth.minRange);
+            params.put("depthMinConfidence", depth.minConfidence);
+            params.put("depthStride", depth.stride);
+            params.put("depthIntervalMs", depth.depthIntervalMs);
+            params.put("anchorSpacing", AnchoredCapture.SPACING);
+            params.put("maxAnchors", AnchoredCapture.MAX_ANCHORS);
+            params.put("voxel", store.voxel);
+            recorder.put("params", params);
+        } catch (Exception e) {
+            Log.w(TAG, "Datos de depuración", e);
+        }
     }
 
     private int dp(int v) {
@@ -199,7 +236,11 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         }
         surface.onResume();
         rotationHelper.onResume();
-        if (!stopped) sampler.start();
+        if (!stopped) {
+            sampler.start();
+            recorder.startSensors();
+            recorder.event("resume", "");
+        }
         ui.post(uiTick);
     }
 
@@ -212,6 +253,21 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         depthSupported = session.isDepthModeSupported(Config.DepthMode.RAW_DEPTH_ONLY);
         cfg.setDepthMode(depthSupported ? Config.DepthMode.RAW_DEPTH_ONLY : Config.DepthMode.DISABLED);
         session.configure(cfg);
+        recorder.depthEnabled = depthSupported;
+        recorder.put("depthSupported", depthSupported);
+        try {
+            CameraConfig cc = session.getCameraConfig();
+            JSONObject o = new JSONObject();
+            o.put("imageSize", cc.getImageSize().toString());
+            o.put("textureSize", cc.getTextureSize().toString());
+            o.put("fpsRange", cc.getFpsRange().toString());
+            o.put("depthSensorUsage", cc.getDepthSensorUsage().name());
+            o.put("facing", cc.getFacingDirection().name());
+            o.put("cameraId", cc.getCameraId());
+            recorder.put("camera", o);
+        } catch (Exception e) {
+            Log.w(TAG, "Configuración de cámara", e);
+        }
         if (!depthSupported) {
             Toast.makeText(this, "Este móvil no calcula profundidad: el plano será menos detallado.", Toast.LENGTH_LONG).show();
         }
@@ -232,11 +288,14 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             session.pause();
         }
         sampler.stop();
+        recorder.stopSensors();
+        recorder.event("pause", "");
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (!recorderHandedOff) recorder.discard();
         worker.shutdown();
         if (session != null) {
             session.close();
@@ -276,6 +335,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             if (stopped) return;
 
             boolean tr = cam.getTrackingState() == TrackingState.TRACKING;
+            int anchor = -1;
             if (tr) {
                 updateAnchorPoses();
                 Pose p = cam.getPose();
@@ -283,7 +343,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 py = p.ty();
                 pz = p.tz();
                 if (store.needsAnchor(px, py, pz)) createAnchor(s, px, py, pz);
-                int anchor = store.nearest(px, py, pz, Float.MAX_VALUE);
+                anchor = store.nearest(px, py, pz, Float.MAX_VALUE);
                 currentRef = store.ref(px, py, pz);
                 tracking = true;
                 addPathPoint(currentRef, px, pz);
@@ -293,10 +353,12 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 tracking = false;
                 trackingMessage = reason(cam.getTrackingFailureReason());
             }
+            recorder.onFrame(s, frame, cam, anchor, store.anchorCount(), depth);
 
             if (stopRequested && !stopped) {
                 stopped = true;
                 tracking = false;
+                recorder.event("stop", "");
                 // Todo a coordenadas del mundo con las poses finales (corregidas) de los anclajes
                 updateAnchorPoses();
                 VoxelCloud merged = store.merged();
@@ -313,8 +375,11 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
     private void updateAnchorPoses() {
         for (int i = 0; i < anchors.size(); i++) {
             Anchor a = anchors.get(i);
-            if (a.getTrackingState() != TrackingState.TRACKING) continue;
-            a.getPose().toMatrix(poseTmp, 0);
+            TrackingState st = a.getTrackingState();
+            Pose p = a.getPose();
+            recorder.onAnchor(i, st, p);
+            if (st != TrackingState.TRACKING) continue;
+            p.toMatrix(poseTmp, 0);
             store.setPose(i, poseTmp);
         }
     }
@@ -324,10 +389,12 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             Anchor a = s.createAnchor(Pose.makeTranslation(x, y, z));
             a.getPose().toMatrix(poseTmp, 0);
             anchors.add(a);
-            store.addAnchor(poseTmp);
+            int index = store.addAnchor(poseTmp);
+            recorder.onAnchor(index, a.getTrackingState(), a.getPose());
         } catch (Throwable t) {
             // Sin anclaje nuevo se usa el más cercano: peor ante correcciones, pero sigue midiendo
             Log.w(TAG, "No se pudo crear un anclaje", t);
+            recorder.event("anchor_failed", String.valueOf(t));
         }
     }
 
@@ -434,6 +501,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
 
     private void finishCapture(VoxelCloud cloud, float[] pcopy, float floorHint) {
         sampler.stop();
+        recorderHandedOff = true;
         final int plen = pcopy.length;
         final File dir = SessionStore.newSessionDir(this);
         worker.execute(() -> {
@@ -446,6 +514,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 meta.put("durationS", (SystemClock.elapsedRealtime() - startTime) / 1000);
                 meta.put("anchors", store.anchorCount());
                 SessionStore.save(dir, cloud, sampler.getSamples(store::world), sampler.getExtras(), pcopy, plen, floorHint, meta);
+                if (!recorder.finishInto(dir)) Log.w(TAG, "No se pudo guardar el registro de depuración");
                 ui.post(() -> {
                     Intent i = new Intent(this, ResultActivity.class);
                     i.putExtra(ResultActivity.EXTRA_DIR, dir.getAbsolutePath());

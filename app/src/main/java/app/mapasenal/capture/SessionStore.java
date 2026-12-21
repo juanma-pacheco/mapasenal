@@ -56,6 +56,18 @@ public final class SessionStore {
         return d;
     }
 
+    /**
+     * Carpeta temporal para el registro de depuración de la medición en curso. Se pasa a la
+     * carpeta de la medición (como "debug") al guardar. Empieza vacía.
+     */
+    public static File newDebugDir(Context c) {
+        File d = new File(root(c), ".depuracion_en_curso");
+        deleteRecursively(d);
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return d;
+    }
+
     public static File[] list(Context c) {
         File[] dirs = root(c).listFiles(f -> f.isDirectory() && new File(f, "session.json").exists());
         if (dirs == null) return new File[0];
@@ -173,28 +185,39 @@ public final class SessionStore {
         return bo.toByteArray();
     }
 
-    /** Comprime la carpeta de la medición en un zip. */
+    /** Comprime la carpeta de la medición (con sus subcarpetas) en un zip. */
     public static void zip(File dir, OutputStream os) throws IOException {
         try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(os))) {
-            File[] files = dir.listFiles();
-            if (files == null) return;
-            byte[] b = new byte[1 << 16];
-            for (File f : files) {
-                if (!f.isFile()) continue;
-                zos.putNextEntry(new ZipEntry(dir.getName() + "/" + f.getName()));
-                try (InputStream in = new FileInputStream(f)) {
-                    int r;
-                    while ((r = in.read(b)) > 0) zos.write(b, 0, r);
-                }
-                zos.closeEntry();
+            addToZip(zos, dir, dir.getName(), new byte[1 << 16]);
+        }
+    }
+
+    private static void addToZip(ZipOutputStream zos, File dir, String prefix, byte[] b) throws IOException {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        Arrays.sort(files);
+        for (File f : files) {
+            String name = prefix + "/" + f.getName();
+            if (f.isDirectory()) {
+                addToZip(zos, f, name, b);
+                continue;
             }
+            zos.putNextEntry(new ZipEntry(name));
+            try (InputStream in = new FileInputStream(f)) {
+                int r;
+                while ((r = in.read(b)) > 0) zos.write(b, 0, r);
+            }
+            zos.closeEntry();
         }
     }
 
     public static boolean delete(File dir) {
-        File[] files = dir.listFiles();
-        if (files != null) for (File f : files) //noinspection ResultOfMethodCallIgnored
-            f.delete();
-        return dir.delete();
+        return deleteRecursively(dir);
+    }
+
+    static boolean deleteRecursively(File f) {
+        File[] files = f.listFiles();
+        if (files != null) for (File c : files) deleteRecursively(c);
+        return f.delete() || !f.exists();
     }
 }

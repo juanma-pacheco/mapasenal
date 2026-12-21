@@ -46,6 +46,15 @@ y con la profundidad por cámara (Depth API).
 - "Guardar imágenes": PNG de cada mapa en Imágenes/MapaSenal.
 - "Exportar datos": zip con todo en Descargas/MapaSenal (session.json con las medidas y el
   recorrido, voxels.bin con la nube 3D, los PNG y informe.txt).
+- El zip lleva también una carpeta `debug` con un registro de depuración de la captura, para
+  poder analizar fuera del móvil problemas como un recorrido que se desvía o paredes que no se
+  detectan. Contiene la pose de la cámara de cada fotograma tal como la dio ARCore en ese
+  momento, la creación y cada corrección de los anclajes, los sensores de movimiento del móvil
+  (acelerómetro, giroscopio, magnetómetro, vectores de rotación, gravedad), el barómetro y la luz
+  ambiente, una foto de la cámara y una imagen de profundidad "raw" (con su confianza) por
+  segundo, los planos detectados y los puntos de seguimiento. La clase `DebugRecorder` describe
+  los ficheros. **Las fotos muestran las habitaciones medidas**: tenlo en cuenta antes de
+  compartir el zip. Una captura de un minuto ocupa unos 5–10 MB más.
 
 ## Precisión esperada
 

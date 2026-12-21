@@ -60,13 +60,38 @@ public final class DepthCollector {
     public volatile int depthFrames;
     public volatile int depthPoints;
 
+    // Lo hecho en el último fotograma, para el registro de depuración
+    /** Puntos de seguimiento del fotograma, o -1 si no había nube nueva. */
+    public int lastFeatureCount = -1;
+    /** Puntos de profundidad aceptados en el fotograma, o -1 si no se procesó profundidad. */
+    public int lastDepthAdded = -1;
+    /** Antigüedad de la imagen de profundidad procesada respecto al fotograma (ns). */
+    public long lastDepthLagNs;
+    /** Si se encontró la pose de la cámara del instante de la imagen de profundidad. */
+    public boolean lastDepthPoseMatched;
+
+    /**
+     * Poses recientes de la cámara por marca de tiempo. La imagen de profundidad puede ser de un
+     * fotograma anterior: proyectarla con la pose actual la desplaza si el móvil se mueve.
+     */
+    private static final int HISTORY = 64;
+    private final long[] historyTs = new long[HISTORY];
+    private final float[][] historyPose = new float[HISTORY][16];
+    private int historyNext;
+
     public DepthCollector(AnchoredCapture store) {
         this.store = store;
     }
 
     /** @param anchor anclaje al que atar lo que se ve en este fotograma, o -1 si no hay. */
     public void onFrame(Frame frame, Camera camera, boolean useDepth, int anchor) {
+        lastFeatureCount = -1;
+        lastDepthAdded = -1;
         if (camera.getTrackingState() != TrackingState.TRACKING) return;
+        int slot = historyNext;
+        historyNext = (historyNext + 1) % HISTORY;
+        historyTs[slot] = frame.getTimestamp();
+        camera.getPose().toMatrix(historyPose[slot], 0);
         long now = SystemClock.elapsedRealtime();
         if (useDepth && now - lastDepthProc >= depthIntervalMs) {
             lastDepthProc = now;
@@ -100,10 +125,20 @@ public final class DepthCollector {
             float fx = f[0] * w / dim[0], fy = f[1] * h / dim[1];
             float cx = pp[0] * w / dim[0], cy = pp[1] * h / dim[1];
 
-            // Pose de la cámara física: +X derecha, +Y arriba, -Z hacia donde mira. Con anclaje,
-            // la matriz lleva de la cámara a las coordenadas del anclaje; sin él, al mundo.
-            Pose pose = camera.getPose();
-            pose.toMatrix(m, 0);
+            // Pose de la cámara física (+X derecha, +Y arriba, -Z hacia donde mira) en el instante
+            // de la imagen de profundidad. Con anclaje, la matriz lleva de la cámara a las
+            // coordenadas del anclaje; sin él, al mundo.
+            long dts = lastDepthTs;
+            lastDepthLagNs = frame.getTimestamp() - dts;
+            lastDepthPoseMatched = false;
+            for (int i = 0; i < HISTORY; i++) {
+                if (historyTs[i] == dts) {
+                    System.arraycopy(historyPose[i], 0, m, 0, 16);
+                    lastDepthPoseMatched = true;
+                    break;
+                }
+            }
+            if (!lastDepthPoseMatched) camera.getPose().toMatrix(m, 0);
             float[] mm = anchor >= 0 ? store.relative(anchor, m) : m;
             VoxelCloud target = anchor >= 0 ? store.cloud(anchor) : null;
 
@@ -132,6 +167,7 @@ public final class DepthCollector {
             }
             depthFrames++;
             depthPoints += added;
+            lastDepthAdded = added;
         } catch (NotYetAvailableException e) {
             // La profundidad tarda unos segundos en estar disponible al empezar
         } catch (Throwable t) {
@@ -147,6 +183,7 @@ public final class DepthCollector {
             if (pc.getTimestamp() == lastCloudTs) return;
             lastCloudTs = pc.getTimestamp();
             FloatBuffer b = pc.getPoints();
+            lastFeatureCount = b.remaining() / 4;
             while (b.remaining() >= 4) {
                 float x = b.get(), y = b.get(), z = b.get(), c = b.get();
                 if (c >= 0.3f) store.addWorldPoint(anchor, x, y, z, 1);

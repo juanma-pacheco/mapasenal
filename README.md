@@ -55,6 +55,14 @@ camera-based depth (Depth API).
 - "Exportar datos" (Export data) writes a zip with everything to Downloads/MapaSenal:
   `session.json` with the measurements and the path, `voxels.bin` with the 3D point cloud, the PNG
   images and `informe.txt` (the report).
+- The zip also has a `debug` folder with a debugging log of the capture, so problems such as a
+  path that drifts or walls that are not detected can be analysed off the phone. It has every
+  AR frame's camera pose as ARCore reported it at the time, each anchor's creation and every
+  correction, the phone's motion sensors (accelerometer, gyroscope, magnetometer, rotation
+  vectors, gravity), barometer and ambient light, one camera photo and one raw depth image (with
+  confidence) per second, the detected planes and the tracking points. The `DebugRecorder` class
+  describes the files. **The photos show the rooms you measured**: keep that in mind before
+  sharing the zip. A one-minute capture adds about 5–10 MB.
 
 ## Expected accuracy
 
