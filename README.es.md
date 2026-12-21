@@ -1,0 +1,82 @@
+# Mapa de señal (Android)
+
+[English](README.md) · Español
+
+App que recorre la casa con la cámara del móvil, reconstruye el plano (paredes y muebles con
+sus medidas) y pinta encima un mapa de calor de la señal Wi-Fi, 4G y 5G.
+
+Probada en simulación. Pensada para el Samsung Galaxy A16 5G, que es compatible con ARCore
+y con la profundidad por cámara (Depth API).
+
+## Instalar
+
+1. Copia `MapaSenal.apk` al móvil y ábrelo.
+2. Android pedirá permiso para "instalar apps desconocidas" desde la app con la que lo abras
+   (Archivos, Chrome...). Acéptalo para esa app.
+3. Si te lo pide al abrirla, instala o actualiza **Servicios de Google Play para RA** desde Play Store.
+4. Concede cámara y ubicación. La ubicación la exige Android para leer qué celda 4G/5G usas;
+   la app no usa el GPS ni envía nada a internet.
+5. Deja activada la ubicación del móvil (el ajuste general) durante la medición.
+
+## Medir
+
+1. "Nueva medición". Mueve el móvil despacio unos segundos hasta que desaparezca el aviso de
+   "Buscando referencias".
+2. Recorre la casa a paso lento con el móvil delante, a la altura del pecho. Apunta a paredes,
+   suelo y muebles e inclina el móvil arriba y abajo de vez en cuando para que se vean las
+   paredes de suelo a techo.
+3. El minimapa de abajo a la izquierda muestra en gris lo que ya se ha "visto" y en azul tu
+   recorrido: vuelve a las zonas que se vean vacías.
+4. Buena luz y paredes con algo de detalle ayudan. Una pared blanca lisa de cerca cuesta más.
+5. No salgas de la app durante la medición: al volver, el seguimiento puede reiniciarse.
+6. "Terminar y procesar". En unos segundos verás el plano.
+
+## Resultado
+
+- Selector de métrica: Wi-Fi RSSI, 4G RSRP / RSRQ / SINR y 5G SS-RSRP / SS-SINR (las que tu
+  móvil haya reportado), o "Solo plano".
+- Colores de rojo (malo) a verde (bueno). La raya de la leyenda marca el umbral de "malo"
+  (p. ej. −67 dBm en Wi-Fi, que es lo mínimo recomendable para llamadas por wifi).
+- La zona coloreada se vuelve más transparente cuanto más lejos está de una medida real.
+- Muebles numerados con su caja; en el texto de abajo, largo × ancho y alto. Los contornos
+  discontinuos son superficies con hueco debajo (mesas, estantes).
+- Abajo: resumen con mediana, mínimo, máximo y % de medidas por debajo del umbral, y las
+  celdas 4G/5G usadas (PCI, EARFCN, banda, CI, TAC), útil para reclamar a la operadora.
+- "Guardar imágenes": PNG de cada mapa en Imágenes/MapaSenal.
+- "Exportar datos": zip con todo en Descargas/MapaSenal (session.json con las medidas y el
+  recorrido, voxels.bin con la nube 3D, los PNG y informe.txt).
+
+## Precisión esperada
+
+- Paredes: posición con unos pocos centímetros de error si se han visto bien.
+- Muebles: largo/ancho/alto con ±5–10 cm. Muebles altos pegados a la pared (armarios de
+  casi 2 m) pueden quedar como parte de la pared.
+- La profundidad por cámara funciona hasta unos 4–5 m; más lejos se descarta.
+- La señal móvil la reporta el módem cada 1–2 s; en 5G NSA algunos móviles no dan todos los
+  valores de 5G.
+
+## Cómo funciona
+
+- `capture/DepthCollector`: profundidad "raw" de ARCore → puntos 3D del mundo → vóxeles de
+  5 cm, más puntos de seguimiento y planos detectados.
+- `capture/SignalSampler`: cada 0,5 s lee Wi-Fi y red móvil y lo asocia a la posición AR.
+- `core/MapBuilder` (Java puro, sin Android):
+  1. suelo y techo por histograma de alturas;
+  2. rejilla de 10 cm: pared si ocupa casi hasta el techo, objeto si está sobre el suelo;
+  3. paredes como segmentos (Hough iterativo, alineadas a la orientación dominante,
+     esquinas cerradas);
+  4. objetos como grupos conectados, medidos sobre los puntos 3D con caja orientada;
+  5. mapa de calor por distancia inversa con una distancia que penaliza cruzar paredes,
+     recortado al interior de la vivienda.
+- `tools/SyntheticTest.java`: casa simulada para probar el procesado sin móvil.
+
+## Compilar
+
+Android Studio (abrir la carpeta) o, con el SDK instalado:
+
+    ./gradlew assembleRelease
+
+Prueba del procesado en el ordenador:
+
+    javac -d build/test app/src/main/java/app/mapasenal/core/*.java tools/SyntheticTest.java
+    java -cp build/test SyntheticTest

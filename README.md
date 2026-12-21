@@ -1,80 +1,100 @@
-# Mapa de señal (Android)
+# Mapa de señal (Signal Map) for Android
 
-App que recorre la casa con la cámara del móvil, reconstruye el plano (paredes y muebles con
-sus medidas) y pinta encima un mapa de calor de la señal Wi-Fi, 4G y 5G.
+English · [Español](README.es.md)
 
-Probada en simulación. Pensada para el Samsung Galaxy A16 5G, que es compatible con ARCore
-y con la profundidad por cámara (Depth API).
+Walk around your home with your phone's camera. The app rebuilds the floor plan, with walls and
+furniture and their measurements, and overlays a heatmap of your Wi-Fi, 4G and 5G signal.
 
-## Instalar
+Tested in simulation. Built for the Samsung Galaxy A16 5G, which supports ARCore and
+camera-based depth (Depth API).
 
-1. Copia `MapaSenal.apk` al móvil y ábrelo.
-2. Android pedirá permiso para "instalar apps desconocidas" desde la app con la que lo abras
-   (Archivos, Chrome...). Acéptalo para esa app.
-3. Si te lo pide al abrirla, instala o actualiza **Servicios de Google Play para RA** desde Play Store.
-4. Concede cámara y ubicación. La ubicación la exige Android para leer qué celda 4G/5G usas;
-   la app no usa el GPS ni envía nada a internet.
-5. Deja activada la ubicación del móvil (el ajuste general) durante la medición.
+## Requirements
 
-## Medir
+- Android 10 (API 29) or later.
+- A device that supports ARCore. Devices with the Depth API give the best results.
+- Google Play Services for AR.
 
-1. "Nueva medición". Mueve el móvil despacio unos segundos hasta que desaparezca el aviso de
-   "Buscando referencias".
-2. Recorre la casa a paso lento con el móvil delante, a la altura del pecho. Apunta a paredes,
-   suelo y muebles e inclina el móvil arriba y abajo de vez en cuando para que se vean las
-   paredes de suelo a techo.
-3. El minimapa de abajo a la izquierda muestra en gris lo que ya se ha "visto" y en azul tu
-   recorrido: vuelve a las zonas que se vean vacías.
-4. Buena luz y paredes con algo de detalle ayudan. Una pared blanca lisa de cerca cuesta más.
-5. No salgas de la app durante la medición: al volver, el seguimiento puede reiniciarse.
-6. "Terminar y procesar". En unos segundos verás el plano.
+## Install
 
-## Resultado
+1. Build the APK (see [Building](#building)) and copy it to your phone, then open it.
+2. Android asks for permission to "install unknown apps" from whichever app you open it with
+   (Files, Chrome…). Allow it for that app.
+3. If prompted when you open the app, install or update **Google Play Services for AR** from the
+   Play Store.
+4. Grant camera and location access. Android requires location permission to read which 4G/5G
+   cell you are connected to. The app does not use GPS and sends nothing to the internet.
+5. Keep the phone's location setting (the system-wide toggle) on while you measure.
 
-- Selector de métrica: Wi-Fi RSSI, 4G RSRP / RSRQ / SINR y 5G SS-RSRP / SS-SINR (las que tu
-  móvil haya reportado), o "Solo plano".
-- Colores de rojo (malo) a verde (bueno). La raya de la leyenda marca el umbral de "malo"
-  (p. ej. −67 dBm en Wi-Fi, que es lo mínimo recomendable para llamadas por wifi).
-- La zona coloreada se vuelve más transparente cuanto más lejos está de una medida real.
-- Muebles numerados con su caja; en el texto de abajo, largo × ancho y alto. Los contornos
-  discontinuos son superficies con hueco debajo (mesas, estantes).
-- Abajo: resumen con mediana, mínimo, máximo y % de medidas por debajo del umbral, y las
-  celdas 4G/5G usadas (PCI, EARFCN, banda, CI, TAC), útil para reclamar a la operadora.
-- "Guardar imágenes": PNG de cada mapa en Imágenes/MapaSenal.
-- "Exportar datos": zip con todo en Descargas/MapaSenal (session.json con las medidas y el
-  recorrido, voxels.bin con la nube 3D, los PNG y informe.txt).
+## Measuring
 
-## Precisión esperada
+1. Tap "Nueva medición" (New measurement). Move the phone slowly for a few seconds until the
+   "Buscando referencias" (Looking for reference points) notice disappears.
+2. Walk slowly through your home holding the phone in front of you at chest height. Point it at
+   walls, floor and furniture, and tilt it up and down now and then so that walls are seen from
+   floor to ceiling.
+3. The minimap in the bottom-left corner shows the areas already seen in grey and your path in
+   blue. Go back to any areas that still look empty.
+4. Good lighting and walls with some detail help. A plain white wall seen up close is harder.
+5. Do not leave the app while measuring. When you come back, tracking may restart.
+6. Tap "Terminar y procesar" (Finish and process). The floor plan appears in a few seconds.
 
-- Paredes: posición con unos pocos centímetros de error si se han visto bien.
-- Muebles: largo/ancho/alto con ±5–10 cm. Muebles altos pegados a la pared (armarios de
-  casi 2 m) pueden quedar como parte de la pared.
-- La profundidad por cámara funciona hasta unos 4–5 m; más lejos se descarta.
-- La señal móvil la reporta el módem cada 1–2 s; en 5G NSA algunos móviles no dan todos los
-  valores de 5G.
+## Results
 
-## Cómo funciona
+- Metric selector: Wi-Fi RSSI, 4G RSRP / RSRQ / SINR and 5G SS-RSRP / SS-SINR (whichever your phone
+  reported), or floor plan only.
+- Colours go from red (bad) to green (good). The mark on the legend shows the "bad" threshold
+  (for example −67 dBm for Wi-Fi, the minimum recommended for Wi-Fi calling).
+- The coloured area fades the farther it is from a real measurement.
+- Furniture is numbered and drawn with its bounding box. The text below lists length × width and
+  height. Dashed outlines are surfaces with open space underneath (tables, shelves).
+- At the bottom, a summary shows the median, minimum, maximum and the share of measurements below
+  the threshold, plus the 4G/5G cells used (PCI, EARFCN, band, CI, TAC). This is useful when
+  filing a complaint with your carrier.
+- "Guardar imágenes" (Save images) saves a PNG of each map to Pictures/MapaSenal.
+- "Exportar datos" (Export data) writes a zip with everything to Downloads/MapaSenal:
+  `session.json` with the measurements and the path, `voxels.bin` with the 3D point cloud, the PNG
+  images and `informe.txt` (the report).
 
-- `capture/DepthCollector`: profundidad "raw" de ARCore → puntos 3D del mundo → vóxeles de
-  5 cm, más puntos de seguimiento y planos detectados.
-- `capture/SignalSampler`: cada 0,5 s lee Wi-Fi y red móvil y lo asocia a la posición AR.
-- `core/MapBuilder` (Java puro, sin Android):
-  1. suelo y techo por histograma de alturas;
-  2. rejilla de 10 cm: pared si ocupa casi hasta el techo, objeto si está sobre el suelo;
-  3. paredes como segmentos (Hough iterativo, alineadas a la orientación dominante,
-     esquinas cerradas);
-  4. objetos como grupos conectados, medidos sobre los puntos 3D con caja orientada;
-  5. mapa de calor por distancia inversa con una distancia que penaliza cruzar paredes,
-     recortado al interior de la vivienda.
-- `tools/SyntheticTest.java`: casa simulada para probar el procesado sin móvil.
+## Expected accuracy
 
-## Compilar
+- Walls: positioned to within a few centimetres if they were seen well.
+- Furniture: length, width and height to within ±5–10 cm. Tall furniture against a wall
+  (wardrobes close to 2 m high) may be merged into the wall.
+- Camera depth works up to about 4–5 m. Anything farther away is discarded.
+- The modem reports mobile signal every 1–2 s. On 5G NSA, some phones do not report every 5G
+  value.
 
-Android Studio (abrir la carpeta) o, con el SDK instalado:
+## How it works
+
+- `capture/DepthCollector`: ARCore raw depth → 3D world points → 5 cm voxels, plus tracking points
+  and detected planes.
+- `capture/SignalSampler`: reads Wi-Fi and mobile network every 0.5 s and ties each reading to the
+  current AR position.
+- `core/MapBuilder` (plain Java, no Android dependencies):
+  1. finds floor and ceiling from a height histogram;
+  2. on a 10 cm grid, marks a cell as wall if it is occupied almost up to the ceiling, or as an
+     object if it sits on the floor;
+  3. extracts walls as segments (iterative Hough transform, aligned to the dominant orientation,
+     with closed corners);
+  4. groups objects into connected components and measures them on the 3D points with an
+     oriented bounding box;
+  5. builds the heatmap by inverse-distance weighting, with a distance that penalises crossing
+     walls, clipped to the inside of the home.
+- `tools/SyntheticTest.java`: a simulated house for testing the processing without a phone.
+
+## Building
+
+Open the folder in Android Studio, or, with the Android SDK installed:
 
     ./gradlew assembleRelease
 
-Prueba del procesado en el ordenador:
+The release build is signed with the debug key so it can be installed directly.
+
+To test the processing on your computer:
 
     javac -d build/test app/src/main/java/app/mapasenal/core/*.java tools/SyntheticTest.java
     java -cp build/test SyntheticTest
+
+## License
+
+[MIT](LICENSE)
