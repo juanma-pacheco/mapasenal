@@ -51,10 +51,17 @@ camera-based depth (Depth API).
 - At the bottom, a summary shows the median, minimum, maximum and the share of measurements below
   the threshold, plus the 4G/5G cells used (PCI, EARFCN, band, CI, TAC). This is useful when
   filing a complaint with your carrier.
+- "Ver en 3D" (View in 3D) opens a 3D view of the place: the point cloud coloured with the
+  camera's photos, plus the path walked. Drag to rotate, pinch to zoom, and lower the maximum
+  height to look inside without the ceiling. Plain walls with no texture do not show up, because
+  the camera cannot measure how far they are. Captures made before version 1.6 have no colour
+  and are shown coloured by height.
 - "Guardar imágenes" (Save images) saves a PNG of each map to Pictures/MapaSenal.
 - "Exportar datos" (Export data) writes a zip with everything to Downloads/MapaSenal:
   `session.json` with the measurements and the path, `voxels.bin` with the 3D point cloud, the PNG
-  images and `informe.txt` (the report).
+  images, `informe.txt` (the report), `nube.ply` with the coloured point cloud (opens in MeshLab,
+  CloudCompare, Blender or web viewers) and `vista_3d.html`, the same 3D view, which opens in any
+  browser without an internet connection.
 - The zip also has a `debug` folder with a debugging log of the capture, so problems such as a
   path that drifts or walls that are not detected can be analysed off the phone. It has every
   AR frame's camera pose as ARCore reported it at the time, each anchor's creation and every

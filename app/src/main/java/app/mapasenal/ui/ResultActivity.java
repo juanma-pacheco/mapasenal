@@ -43,7 +43,9 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import app.mapasenal.R;
 import app.mapasenal.capture.SessionStore;
+import app.mapasenal.capture.Viewer3D;
 import app.mapasenal.core.Format;
 import app.mapasenal.core.MapBuilder;
 import app.mapasenal.core.MapReport;
@@ -64,7 +66,7 @@ public class ResultActivity extends Activity {
     private Spinner spinner;
     private ZoomImageView image;
     private TextView summary;
-    private Button saveButton, exportButton;
+    private Button saveButton, exportButton, view3dButton;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -100,6 +102,12 @@ public class ResultActivity extends Activity {
         summary.setPadding(0, pad, 0, pad);
         sv.addView(summary);
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2f));
+
+        view3dButton = new Button(this);
+        view3dButton.setText(R.string.result_view_3d);
+        view3dButton.setEnabled(false);
+        view3dButton.setOnClickListener(v -> open3d());
+        root.addView(view3dButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -238,6 +246,31 @@ public class ResultActivity extends Activity {
         }
         saveButton.setEnabled(true);
         exportButton.setEnabled(true);
+        view3dButton.setEnabled(true);
+    }
+
+    /** Abre la vista 3D (la crea antes si es una medición antigua sin ella). */
+    private void open3d() {
+        view3dButton.setEnabled(false);
+        view3dButton.setText(R.string.result_view_3d_preparing);
+        worker.execute(() -> {
+            try {
+                File f = Viewer3D.ensure(this, dir);
+                ui.post(() -> {
+                    Intent i = new Intent(this, ViewerActivity.class);
+                    i.putExtra(ViewerActivity.EXTRA_FILE, f.getAbsolutePath());
+                    i.putExtra(ViewerActivity.EXTRA_TITLE, Viewer3D.title(dir));
+                    startActivity(i);
+                });
+            } catch (Throwable t) {
+                Log.e(TAG, "Vista 3D", t);
+                ui.post(() -> Toast.makeText(this, getString(R.string.result_view_3d_error, String.valueOf(t.getMessage())), Toast.LENGTH_LONG).show());
+            }
+            ui.post(() -> {
+                view3dButton.setText(R.string.result_view_3d);
+                view3dButton.setEnabled(true);
+            });
+        });
     }
 
     private void render(Metric m) {

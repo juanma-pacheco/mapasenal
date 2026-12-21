@@ -19,6 +19,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 
 import app.mapasenal.core.AnchoredCapture;
+import app.mapasenal.core.ColorCloud;
 import app.mapasenal.core.VoxelCloud;
 
 /**
@@ -107,7 +108,7 @@ public final class DepthCollector {
     }
 
     private void processDepth(Frame frame, Camera camera, int anchor) {
-        Image depth = null, conf = null;
+        Image depth = null, conf = null, photo = null;
         try {
             depth = frame.acquireRawDepthImage16Bits();
             conf = frame.acquireRawDepthConfidenceImage();
@@ -153,6 +154,16 @@ public final class DepthCollector {
             float[] mm = anchor >= 0 ? store.relative(anchor, m) : m;
             VoxelCloud target = anchor >= 0 ? store.cloud(anchor) : null;
 
+            // Color de cada punto según la foto de este fotograma, para la vista 3D
+            CameraColors colors = null;
+            ColorCloud colorTarget = store.colors(anchor);
+            try {
+                photo = frame.acquireCameraImage();
+                colors = new CameraColors(photo, camera.getImageIntrinsics(), camera.getPose());
+            } catch (NotYetAvailableException e) {
+                // sin foto este fotograma: los puntos van sin color
+            }
+
             // Unas 15.000 lecturas por imagen como máximo, sea cual sea la resolución
             int st = Math.max(stride, (int) Math.ceil(Math.sqrt(w * (double) h / 15000.0)));
             int added = 0;
@@ -174,6 +185,14 @@ public final class DepthCollector {
                     if (target != null) target.addPoint(wx, wy, wz, 1);
                     else store.addWorldPoint(-1, wx, wy, wz, 1);
                     added++;
+                    if (colors != null) {
+                        // Posición en el mundo para buscar el color en la foto
+                        float gx = m[0] * xc + m[4] * yc + m[8] * zc + m[12];
+                        float gy = m[1] * xc + m[5] * yc + m[9] * zc + m[13];
+                        float gz = m[2] * xc + m[6] * yc + m[10] * zc + m[14];
+                        int rgb = colors.at(gx, gy, gz);
+                        if (rgb >= 0) colorTarget.add(wx, wy, wz, rgb >> 16, (rgb >> 8) & 0xFF, rgb & 0xFF);
+                    }
                 }
             }
             depthFrames++;
@@ -186,6 +205,7 @@ public final class DepthCollector {
         } finally {
             if (depth != null) depth.close();
             if (conf != null) conf.close();
+            if (photo != null) photo.close();
         }
     }
 

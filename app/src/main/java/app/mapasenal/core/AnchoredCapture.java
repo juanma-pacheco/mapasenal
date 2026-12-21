@@ -47,6 +47,10 @@ public final class AnchoredCapture {
     private final List<VoxelCloud> clouds = new ArrayList<>();
     /** Puntos que no se pudieron atar a un anclaje (coordenadas del mundo). */
     private final VoxelCloud loose;
+    /** Lado (m) de los cubos de la nube con color para la vista 3D. */
+    public static final float COLOR_VOXEL = 0.03f;
+    private final List<ColorCloud> colors = new ArrayList<>();
+    private final ColorCloud looseColors = new ColorCloud(COLOR_VOXEL, 1024);
 
     public AnchoredCapture(float voxel) {
         this.voxel = voxel;
@@ -62,6 +66,7 @@ public final class AnchoredCapture {
         poses.add(pose.clone());
         tracking.add(Boolean.TRUE);
         clouds.add(new VoxelCloud(voxel, 1024));
+        colors.add(new ColorCloud(COLOR_VOXEL, 1024));
         return poses.size() - 1;
     }
 
@@ -143,6 +148,41 @@ public final class AnchoredCapture {
      */
     public synchronized float[] relative(int anchor, float[] worldFrom) {
         return multiply(invertRigid(poses.get(anchor)), worldFrom);
+    }
+
+    /** Nube con color del anclaje (o la suelta si anchor &lt; 0), en sus coordenadas locales. */
+    public synchronized ColorCloud colors(int anchor) {
+        return anchor < 0 ? looseColors : colors.get(anchor);
+    }
+
+    /** Todos los puntos con color en coordenadas del mundo, con la pose actual de cada anclaje. */
+    public synchronized Cloud3D mergedColors() {
+        int total = looseColors.size();
+        for (ColorCloud c : colors) total += c.size();
+        float[] xyz = new float[total * 3];
+        byte[] rgb = new byte[total * 3];
+        int[] k = {0};
+        float[] w = new float[3];
+        for (int i = 0; i <= colors.size(); i++) {
+            float[] m = i < colors.size() ? poses.get(i) : null;
+            ColorCloud c = i < colors.size() ? colors.get(i) : looseColors;
+            c.forEach((x, y, z, r, g, b, n) -> {
+                if (m != null) transform(m, x, y, z, w);
+                else {
+                    w[0] = x;
+                    w[1] = y;
+                    w[2] = z;
+                }
+                int j = k[0]++;
+                xyz[3 * j] = w[0];
+                xyz[3 * j + 1] = w[1];
+                xyz[3 * j + 2] = w[2];
+                rgb[3 * j] = (byte) r;
+                rgb[3 * j + 1] = (byte) g;
+                rgb[3 * j + 2] = (byte) b;
+            });
+        }
+        return new Cloud3D(xyz, rgb, "foto");
     }
 
     /** Nube del anclaje, en sus coordenadas locales. */

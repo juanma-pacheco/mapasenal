@@ -57,9 +57,11 @@ import app.mapasenal.capture.DebugRecorder;
 import app.mapasenal.capture.DepthCollector;
 import app.mapasenal.capture.HeadingSensor;
 import app.mapasenal.capture.SessionStore;
+import app.mapasenal.capture.Viewer3D;
 import app.mapasenal.capture.SignalSampler;
 import app.mapasenal.core.Format;
 import app.mapasenal.core.AnchoredCapture;
+import app.mapasenal.core.Cloud3D;
 import app.mapasenal.core.FrameJumpDetector;
 import app.mapasenal.core.VoxelCloud;
 
@@ -379,9 +381,10 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 // Todo a coordenadas del mundo con las poses finales (corregidas) de los anclajes
                 updateAnchorPoses();
                 VoxelCloud merged = store.merged();
+                Cloud3D colored = store.mergedColors();
                 float floorHint = depth.addPlanes(s, merged);
                 float[] finalPath = worldPath();
-                ui.post(() -> finishCapture(merged, finalPath, floorHint));
+                ui.post(() -> finishCapture(merged, colored, finalPath, floorHint));
             }
         } catch (Throwable t) {
             Log.e(TAG, "Error en el fotograma", t);
@@ -536,7 +539,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         }
         String cell = sampler.lastCell;
         if (cell != null && !cell.isEmpty()) sb.append('\n').append(cell);
-        sb.append("\nCamina despacio, apunta a paredes, suelo y muebles; inclina el móvil arriba y abajo.");
+        sb.append("\nCamina despacio, apunta al suelo y a los muebles; no acerques la cámara a paredes lisas.");
         info.setText(sb.toString());
     }
 
@@ -544,7 +547,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         return Float.isNaN(v) ? "—" : Format.of("%.0f %s", v, unit);
     }
 
-    private void finishCapture(VoxelCloud cloud, float[] pcopy, float floorHint) {
+    private void finishCapture(VoxelCloud cloud, Cloud3D colored, float[] pcopy, float floorHint) {
         sampler.stop();
         recorderHandedOff = true;
         final int plen = pcopy.length;
@@ -559,7 +562,13 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 meta.put("durationS", (SystemClock.elapsedRealtime() - startTime) / 1000);
                 meta.put("anchors", store.anchorCount());
                 meta.put("mapJumps", mapJumps);
+                meta.put("colorPoints", colored.size());
                 SessionStore.save(dir, cloud, sampler.getSamples(store::world), sampler.getExtras(), pcopy, plen, floorHint, meta);
+                try {
+                    Viewer3D.write(this, dir, colored, pcopy);
+                } catch (Exception e) {
+                    Log.w(TAG, "No se pudo guardar la vista 3D", e); // la medición vale igual
+                }
                 if (!recorder.finishInto(dir)) Log.w(TAG, "No se pudo guardar el registro de depuración");
                 ui.post(() -> {
                     Intent i = new Intent(this, ResultActivity.class);

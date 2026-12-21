@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__ · vista 3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#1e1f22;color:#e8e8e8;font:14px system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#panel{position:absolute;top:env(safe-area-inset-top,0);left:0;margin:10px;background:rgba(20,20,22,.86);padding:10px 12px;border-radius:8px;max-width:330px;line-height:1.45}
+#panel h1{font-size:15px;margin:0;cursor:pointer;user-select:none}
+#panel h1::after{content:" ▾";color:#aaa}
+#panel.closed h1::after{content:" ▸"}
+#panel.closed #body{display:none}
+#panel label{display:block;margin-top:8px}
+#panel input[type=range]{width:100%}
+small{color:#aaa;display:block;margin-top:6px}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+<h1 id="ttl">__TITLE__</h1>
+<div id="body">
+<small>Arrastra para girar · rueda o pellizco para acercar · botón derecho o dos dedos para desplazar</small>
+<label>Altura máxima: <span id="hv"></span> m<input id="h" type="range" min="0.2" max="3" step="0.05" value="2.3"></label>
+<label>Tamaño de punto<input id="s" type="range" min="1" max="8" step="0.5" value="3"></label>
+<label><input id="p" type="checkbox" checked> Mostrar recorrido</label>
+<small id="note"></small>
+</div>
+</div>
+<div id="err">Este navegador no puede mostrar gráficos 3D (WebGL).</div>
+<script>
+(()=>{"use strict";
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
+const P=new Float32Array(b64("__POINTS__")), C=new Uint8Array(b64("__COLORS__")), R=new Float32Array(b64("__PATH__"));
+const COLORING="__COLORING__";
+const N=P.length/3;
+// Centro (mediana horizontal) y suelo (percentil 3 de la altura), con una muestra
+function pct(a,q){const s=Float32Array.from(a).sort();return s.length?s[Math.min(s.length-1,Math.floor(q*s.length))]:0}
+const step=Math.max(1,Math.floor(N/20000)),xs=[],ys=[],zs=[];
+for(let i=0;i<N;i+=step){xs.push(P[3*i]);ys.push(P[3*i+1]);zs.push(P[3*i+2])}
+const cx=pct(xs,.5),floor=pct(ys,.03),cz=pct(zs,.5),height=pct(ys,.995)-floor;
+for(let i=0;i<N;i++){P[3*i]-=cx;P[3*i+1]-=floor;P[3*i+2]-=cz}
+const breaks=[];
+for(let i=0;i<R.length/3;i++){R[3*i]-=cx;R[3*i+1]-=floor;R[3*i+2]-=cz;
+ if(i>0&&Math.hypot(R[3*i]-R[3*i-3],R[3*i+2]-R[3*i-1])>0.5)breaks.push(i)}
+const H=document.getElementById('h'),S=document.getElementById('s'),PT=document.getElementById('p'),HV=document.getElementById('hv');
+H.max=Math.max(1,Math.ceil(height*20)/20);H.value=Math.min(2.3,H.max-0.3);
+if(COLORING==='altura')S.value=5;
+document.getElementById('note').textContent=N.toLocaleString('es-ES')+' puntos'+
+ (COLORING==='altura'?'. Medición anterior a la versión 1.6, sin color: los puntos se colorean por altura.':', coloreados con las fotos de la cámara.')+
+ ' Las paredes lisas sin textura no se ven: la cámara no puede medir su distancia.';
+if(!R.length)PT.parentNode.style.display='none';
+const panel=document.getElementById('panel');
+document.getElementById('ttl').onclick=()=>panel.classList.toggle('closed');
+if(innerWidth<600)panel.classList.add('closed');
+
+const cv=document.getElementById('c'),gl=cv.getContext('webgl',{antialias:true});
+if(!gl){document.getElementById('err').style.display='flex';return}
+function sh(t,src){const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s}
+function prog(vs,fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);return p}
+const pp=prog(`attribute vec3 a;attribute vec3 col;uniform mat4 m;uniform float sz,hmax;varying vec3 vc;varying float keep;
+void main(){vc=col;keep=a.y<=hmax?1.0:0.0;gl_Position=m*vec4(a,1.0);gl_PointSize=keep*sz*clamp(4.0/gl_Position.w,0.6,3.0);}`,
+`precision mediump float;varying vec3 vc;varying float keep;void main(){if(keep<0.5)discard;vec2 d=gl_PointCoord-0.5;if(dot(d,d)>0.25)discard;gl_FragColor=vec4(vc,1.0);}`);
+const lp=prog(`attribute vec3 a;uniform mat4 m;void main(){gl_Position=m*vec4(a,1.0);}`,
+`precision mediump float;void main(){gl_FragColor=vec4(0.95,0.15,0.15,1.0);}`);
+function buf(d){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);return b}
+const bp=buf(P),bc=buf(C),br=R.length?buf(R):null;
+
+let yaw=0.6,pitch=0.6,dist=9,tx=0,ty=0.8,tz=0;
+function mat(){const w=cv.width,h=cv.height,f=1/Math.tan(0.45),n=0.05,fa=200,asp=w/h;
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const ex=tx+dist*cp*sy,ey=ty+dist*sp,ez=tz+dist*cp*cy;
+ let fx=tx-ex,fy=ty-ey,fz=tz-ez,l=Math.hypot(fx,fy,fz);fx/=l;fy/=l;fz/=l;
+ let rx=-fz,ry=0,rz=fx;l=Math.hypot(rx,rz);rx/=l;rz/=l;
+ const ux=ry*fz-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy-ry*fx;
+ const V=[rx,ux,-fx,0, ry,uy,-fy,0, rz,uz,-fz,0, -(rx*ex+ry*ey+rz*ez),-(ux*ex+uy*ey+uz*ez),(fx*ex+fy*ey+fz*ez),1];
+ const Pm=[f/asp,0,0,0, 0,f,0,0, 0,0,(fa+n)/(n-fa),-1, 0,0,2*fa*n/(n-fa),0];
+ const M=new Float32Array(16);
+ for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=Pm[k*4+r]*V[c*4+k];M[c*4+r]=s}
+ return M}
+let pending=false;
+function draw(){pending=false;const dpr=devicePixelRatio||1,w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+ gl.viewport(0,0,w,h);gl.clearColor(0.12,0.12,0.13,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+ const M=mat();HV.textContent=(+H.value).toFixed(2).replace('.',',');
+ gl.useProgram(pp);gl.uniformMatrix4fv(gl.getUniformLocation(pp,'m'),false,M);
+ gl.uniform1f(gl.getUniformLocation(pp,'sz'),S.value*dpr);gl.uniform1f(gl.getUniformLocation(pp,'hmax'),+H.value);
+ let a=gl.getAttribLocation(pp,'a');gl.bindBuffer(gl.ARRAY_BUFFER,bp);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,0,0);
+ const c=gl.getAttribLocation(pp,'col');gl.bindBuffer(gl.ARRAY_BUFFER,bc);gl.enableVertexAttribArray(c);gl.vertexAttribPointer(c,3,gl.UNSIGNED_BYTE,true,0,0);
+ gl.drawArrays(gl.POINTS,0,N);gl.disableVertexAttribArray(c);
+ if(br&&PT.checked){gl.useProgram(lp);gl.uniformMatrix4fv(gl.getUniformLocation(lp,'m'),false,M);
+  a=gl.getAttribLocation(lp,'a');gl.bindBuffer(gl.ARRAY_BUFFER,br);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,0,0);
+  let s=0;for(const e of breaks.concat([R.length/3])){if(e-s>1)gl.drawArrays(gl.LINE_STRIP,s,e-s);s=e}}
+}
+function redraw(){if(!pending){pending=true;requestAnimationFrame(draw)}}
+const ptrs=new Map();let button=0;
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);button=e.button});
+const up=e=>ptrs.delete(e.pointerId);
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+function pan(dx,dy){const k=dist*0.0015;tx-=Math.cos(yaw)*dx*k;tz+=Math.sin(yaw)*dx*k;ty+=dy*k}
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;
+ const [x0,y0]=ptrs.get(e.pointerId),dx=e.clientX-x0,dy=e.clientY-y0;
+ if(ptrs.size>=2){const o=[...ptrs.entries()].find(([k])=>k!==e.pointerId)[1];
+  const d0=Math.hypot(x0-o[0],y0-o[1]),d1=Math.hypot(e.clientX-o[0],e.clientY-o[1]);
+  dist=Math.min(60,Math.max(0.5,dist*d0/Math.max(1,d1)));pan(dx/2,dy/2)}
+ else if(button===2||e.shiftKey)pan(dx,dy);
+ else{yaw-=dx*0.006;pitch=Math.min(1.55,Math.max(-0.3,pitch+dy*0.006))}
+ ptrs.set(e.pointerId,[e.clientX,e.clientY]);redraw()});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.min(60,Math.max(0.5,dist*Math.exp(e.deltaY*0.001)));redraw()},{passive:false});
+for(const el of [H,S,PT])el.addEventListener('input',redraw);
+addEventListener('resize',redraw);redraw();
+})();
+</script>
+</body>
+</html>

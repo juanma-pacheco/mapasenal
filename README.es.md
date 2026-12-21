@@ -43,9 +43,16 @@ y con la profundidad por cámara (Depth API).
   discontinuos son superficies con hueco debajo (mesas, estantes).
 - Abajo: resumen con mediana, mínimo, máximo y % de medidas por debajo del umbral, y las
   celdas 4G/5G usadas (PCI, EARFCN, banda, CI, TAC), útil para reclamar a la operadora.
+- "Ver en 3D": vista 3D del lugar, con la nube de puntos coloreada con las fotos de la cámara y
+  el recorrido. Arrastra para girar, pellizca para acercar y baja la altura máxima para ver el
+  interior sin el techo. Las paredes lisas sin textura no salen, porque la cámara no puede medir
+  su distancia. Las mediciones anteriores a la versión 1.6 no tienen color y se ven coloreadas por
+  altura.
 - "Guardar imágenes": PNG de cada mapa en Imágenes/MapaSenal.
 - "Exportar datos": zip con todo en Descargas/MapaSenal (session.json con las medidas y el
-  recorrido, voxels.bin con la nube 3D, los PNG y informe.txt).
+  recorrido, voxels.bin con la nube 3D, los PNG, informe.txt, nube.ply con la nube de puntos con
+  color, que se abre con MeshLab, CloudCompare, Blender o visores web, y vista_3d.html, la misma
+  vista 3D, que se abre en cualquier navegador sin conexión).
 - El zip lleva también una carpeta `debug` con un registro de depuración de la captura, para
   poder analizar fuera del móvil problemas como un recorrido que se desvía o paredes que no se
   detectan. Contiene la pose de la cámara de cada fotograma tal como la dio ARCore en ese

@@ -44,5 +44,10 @@
         <activity
             android:name=".ui.ResultActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".ui.ViewerActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false" />
     </application>
 </manifest>

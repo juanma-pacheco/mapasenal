@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Mapa de señal</string>
 
-    <string name="main_intro">Recorre la casa con el móvil delante, a la altura del pecho. La cámara calcula la forma de las habitaciones y los muebles mientras se registra la señal Wi-Fi y móvil. Al terminar verás el plano con el mapa de calor.\n\nConsejos: buena luz, camina despacio, apunta a paredes, suelo y muebles, e inclina el móvil arriba y abajo de vez en cuando. No salgas de la app durante la medición.</string>
+    <string name="main_intro">Recorre la casa con el móvil delante, a la altura del pecho. La cámara calcula la forma de las habitaciones y los muebles mientras se registra la señal Wi-Fi y móvil. Al terminar verás el plano con el mapa de calor.\n\nConsejos: buena luz, camina despacio, apunta al suelo, a los muebles y a las esquinas, e inclina el móvil arriba y abajo de vez en cuando. No acerques la cámara a paredes o puertas lisas: sin detalles que seguir, el móvil pierde la referencia. No salgas de la app durante la medición.</string>
     <string name="main_new_measurement">Nueva medición</string>
     <string name="main_saved_header">Mediciones guardadas (mantén pulsado para borrar):</string>
     <string name="main_no_measurements">Aún no hay mediciones. Pulsa «Nueva medición» para empezar.</string>
@@ -12,4 +12,8 @@
 
     <string name="capture_finish">Terminar y procesar</string>
     <string name="capture_saving">Guardando…</string>
+
+    <string name="result_view_3d">Ver en 3D</string>
+    <string name="result_view_3d_preparing">Preparando la vista 3D…</string>
+    <string name="result_view_3d_error">No se pudo abrir la vista 3D: %1$s</string>
 </resources>
