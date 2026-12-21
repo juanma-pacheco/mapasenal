@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
         empty.setAlpha(0.6f);
         root.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         list.setEmptyView(empty);
+        SystemBars.padBelowContent(root);
         setContentView(root);
     }
 

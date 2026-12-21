@@ -131,6 +131,14 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         blp.setMargins(0, 0, 0, dp(24));
         root.addView(stopButton, blp);
+        // Apartar el texto y los controles de las barras del sistema (Android 15+).
+        SystemBars.observe(root, bars -> {
+            info.setPadding(pad + bars.left, pad + Math.max(dp(24), bars.top), pad + bars.right, pad);
+            mlp.setMargins(dp(12) + bars.left, 0, 0, dp(90) + bars.bottom);
+            miniMap.setLayoutParams(mlp);
+            blp.setMargins(0, 0, 0, dp(24) + bars.bottom);
+            stopButton.setLayoutParams(blp);
+        });
         setContentView(root);
 
         rotationHelper = new DisplayRotationHelper(this);

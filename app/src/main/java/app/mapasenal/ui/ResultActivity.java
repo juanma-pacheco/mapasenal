@@ -114,6 +114,7 @@ public class ResultActivity extends Activity {
         buttons.addView(saveButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         buttons.addView(exportButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(buttons);
+        SystemBars.padBelowContent(root);
         setContentView(root);
 
         worker.execute(this::process);

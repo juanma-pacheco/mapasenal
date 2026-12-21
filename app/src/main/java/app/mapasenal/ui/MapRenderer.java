@@ -35,8 +35,13 @@ public final class MapRenderer {
         float ppm = Math.max(25f, Math.min(100f, 2600f / Math.max(1f, spanM)));
         int mw = Math.max(1, Math.round(cw * r.cell * ppm));
         int mh = Math.max(1, Math.round(ch * r.cell * ppm));
-        int margin = 50, legendH = 190;
-        Bitmap out = Bitmap.createBitmap(Math.max(mw + 2 * margin, 700), mh + 2 * margin + legendH, Bitmap.Config.ARGB_8888);
+        // Tamaños de texto y trazos proporcionales a la imagen: en pantalla se ve encajada, así
+        // que en una imagen grande un texto fijo quedaría diminuto.
+        int width = Math.max(mw + 100, 900);
+        float u = Math.max(1f, width / 1000f);
+        int margin = Math.round(50 * u), legendH = Math.round(190 * u);
+        width = Math.max(mw + 2 * margin, 900);
+        Bitmap out = Bitmap.createBitmap(width, mh + 2 * margin + legendH, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         c.drawColor(Color.WHITE);
 
@@ -61,7 +66,7 @@ public final class MapRenderer {
         // Recorrido
         Paint pathP = new Paint(Paint.ANTI_ALIAS_FLAG);
         pathP.setStyle(Paint.Style.STROKE);
-        pathP.setStrokeWidth(3f);
+        pathP.setStrokeWidth(3f * u);
         pathP.setColor(Color.argb(150, 50, 50, 50));
         Path path = new Path();
         int np = r.pathXZ.length / 2;
@@ -74,7 +79,7 @@ public final class MapRenderer {
         if (np > 0) {
             Paint start = new Paint(Paint.ANTI_ALIAS_FLAG);
             start.setColor(Color.rgb(30, 90, 200));
-            c.drawCircle((r.pathXZ[0] - offX) * ppm, (r.pathXZ[1] - offZ) * ppm, 9f, start);
+            c.drawCircle((r.pathXZ[0] - offX) * ppm, (r.pathXZ[1] - offZ) * ppm, 9f * u, start);
         }
 
         // Puntos de medida
@@ -82,15 +87,15 @@ public final class MapRenderer {
             Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
             Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
             ring.setStyle(Paint.Style.STROKE);
-            ring.setStrokeWidth(1.5f);
+            ring.setStrokeWidth(1.5f * u);
             ring.setColor(Color.argb(200, 30, 30, 30));
             for (Sample s : r.samples) {
                 float v = s.get(m);
                 if (Float.isNaN(v)) continue;
                 float x = (s.x - offX) * ppm, y = (s.z - offZ) * ppm;
                 dot.setColor(Colormap.argb(m, v, 255));
-                c.drawCircle(x, y, 5f, dot);
-                c.drawCircle(x, y, 5f, ring);
+                c.drawCircle(x, y, 5f * u, dot);
+                c.drawCircle(x, y, 5f * u, ring);
             }
         }
 
@@ -110,13 +115,13 @@ public final class MapRenderer {
         objFill.setColor(Color.argb(55, 40, 70, 160));
         Paint objStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         objStroke.setStyle(Paint.Style.STROKE);
-        objStroke.setStrokeWidth(3f);
+        objStroke.setStrokeWidth(3f * u);
         objStroke.setColor(Color.rgb(40, 70, 160));
         Paint objDashed = new Paint(objStroke);
-        objDashed.setPathEffect(new DashPathEffect(new float[]{12f, 8f}, 0));
+        objDashed.setPathEffect(new DashPathEffect(new float[]{12f * u, 8f * u}, 0));
         Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
         label.setColor(Color.rgb(25, 45, 120));
-        label.setTextSize(26f);
+        label.setTextSize(26f * u);
         label.setFakeBoldText(true);
         label.setTextAlign(Paint.Align.CENTER);
         for (DetectedObject o : r.objects) {
@@ -128,41 +133,41 @@ public final class MapRenderer {
             c.drawRect(rr, objFill);
             c.drawRect(rr, o.isElevated() ? objDashed : objStroke);
             c.restore();
-            c.drawText(String.valueOf(o.id), x, y + 9f, label);
+            c.drawText(String.valueOf(o.id), x, y + 9f * u, label);
         }
         c.restore();
 
         // Leyenda
-        float ly = margin + mh + 40;
+        float ly = margin + mh + 40 * u;
         Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
         text.setColor(Color.rgb(30, 30, 30));
-        text.setTextSize(26f);
+        text.setTextSize(26f * u);
         if (m != null) {
-            float barW = Math.min(600f, out.getWidth() - 2f * margin);
+            float barW = Math.min(600f * u, out.getWidth() - 2f * margin);
             Paint grad = new Paint();
             grad.setShader(new LinearGradient(margin, 0, margin + barW, 0,
                     Colormap.stopColors(), Colormap.stopPositions(), Shader.TileMode.CLAMP));
-            c.drawRect(margin, ly, margin + barW, ly + 30, grad);
+            c.drawRect(margin, ly, margin + barW, ly + 30 * u, grad);
             text.setTextAlign(Paint.Align.LEFT);
-            c.drawText(String.format(Locale.ROOT, "%s (%s)", m.label, m.unit), margin, ly - 10, text);
-            c.drawText(String.format(Locale.ROOT, "%.0f", m.worst), margin, ly + 62, text);
+            c.drawText(String.format(Locale.ROOT, "%s (%s)", m.label, m.unit), margin, ly - 10 * u, text);
+            c.drawText(String.format(Locale.ROOT, "%.0f", m.worst), margin, ly + 62 * u, text);
             text.setTextAlign(Paint.Align.RIGHT);
-            c.drawText(String.format(Locale.ROOT, "%.0f", m.best), margin + barW, ly + 62, text);
+            c.drawText(String.format(Locale.ROOT, "%.0f", m.best), margin + barW, ly + 62 * u, text);
             float tx = margin + m.normalize(m.badBelow) * barW;
             Paint tick = new Paint();
             tick.setColor(Color.BLACK);
-            tick.setStrokeWidth(3f);
-            c.drawLine(tx, ly - 4, tx, ly + 34, tick);
+            tick.setStrokeWidth(3f * u);
+            c.drawLine(tx, ly - 4 * u, tx, ly + 34 * u, tick);
             text.setTextAlign(Paint.Align.CENTER);
-            c.drawText(String.format(Locale.ROOT, "%.0f umbral", m.badBelow), tx, ly + 62, text);
+            c.drawText(String.format(Locale.ROOT, "%.0f umbral", m.badBelow), tx, ly + 62 * u, text);
         }
-        float sy = ly + 110;
+        float sy = ly + 110 * u;
         Paint scale = new Paint();
         scale.setColor(Color.BLACK);
-        c.drawRect(margin, sy, margin + ppm, sy + 6, scale);
+        c.drawRect(margin, sy, margin + ppm, sy + 6 * u, scale);
         text.setTextAlign(Paint.Align.LEFT);
-        c.drawText("1 m", margin + ppm + 12, sy + 10, text);
-        c.drawText("● inicio   — recorrido   ▭ objeto   ┅ mesa/estante", margin + ppm + 90, sy + 10, text);
+        c.drawText("1 m", margin + ppm + 12 * u, sy + 10 * u, text);
+        c.drawText("● inicio   — recorrido   ▭ objeto   ┅ mesa/estante", margin + ppm + 90 * u, sy + 10 * u, text);
         return out;
     }
 }

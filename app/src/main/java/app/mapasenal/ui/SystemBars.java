@@ -1,0 +1,35 @@
+package app.mapasenal.ui;
+
+import android.graphics.Insets;
+import android.os.Build;
+import android.view.View;
+import android.view.WindowInsets;
+
+/**
+ * Desde Android 15 (targetSdk 35) las apps se dibujan de borde a borde: la barra de estado y la
+ * de navegación quedan encima del contenido. Esto avisa del espacio que ocupan para apartar de
+ * ellas botones y textos. En versiones anteriores el sistema ya lo reserva y no hace nada.
+ */
+final class SystemBars {
+    interface Listener {
+        void onInsets(Insets bars);
+    }
+
+    private SystemBars() {
+    }
+
+    static void observe(View root, Listener listener) {
+        if (Build.VERSION.SDK_INT < 35) return;
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            listener.onInsets(insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()));
+            return insets;
+        });
+        root.requestApplyInsets();
+    }
+
+    /** Añade a un panel con barra de título el hueco de la barra de navegación (abajo y a los lados). */
+    static void padBelowContent(View root) {
+        int l = root.getPaddingLeft(), t = root.getPaddingTop(), r = root.getPaddingRight(), b = root.getPaddingBottom();
+        observe(root, bars -> root.setPadding(l + bars.left, t, r + bars.right, b + bars.bottom));
+    }
+}

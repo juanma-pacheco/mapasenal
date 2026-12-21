@@ -37,6 +37,23 @@ public class MapRasterTest {
     }
 
     @Test
+    public void farSpecksDoNotEnlargeCrop() {
+        MapResult r = new MapResult();
+        r.width = 40;
+        r.height = 40;
+        r.cell = 0.1f;
+        r.maxInterpDist = 3f;
+        r.type = new byte[40 * 40];
+        r.nearest = new float[40 * 40];
+        java.util.Arrays.fill(r.nearest, Float.POSITIVE_INFINITY);
+        r.type[5 * 40 + 5] = MapResult.FREE;      // junto a la medida
+        r.nearest[5 * 40 + 5] = 0f;
+        r.type[38 * 40 + 38] = MapResult.OBJECT;  // mancha a más de 3 m de cualquier medida
+        r.samples = Collections.singletonList(new Sample(0, 0.55f, 0f, 0.55f, Sample.emptyValues()));
+        assertArrayEquals(new int[]{0, 0, 11, 11}, MapRaster.contentBounds(r, null));
+    }
+
+    @Test
     public void emptyResultKeepsWholeGrid() {
         MapResult r = MapBuilder.build(new VoxelCloud(0.05f), Collections.emptyList(), null, Float.NaN, null, null);
         assertArrayEquals(new int[]{0, 0, r.width, r.height}, MapRaster.contentBounds(r, null));

@@ -58,18 +58,22 @@ public final class MapRaster {
     }
 
     /**
-     * Rectángulo de celdas {x0, z0, x1, z1} (x1, z1 exclusivos) que contiene todo lo que se pinta:
-     * plano visto, calor de la métrica (si m no es null), recorrido, paredes y objetos, con un
-     * margen alrededor. Lo que queda fuera es vacío.
+     * Rectángulo de celdas {x0, z0, x1, z1} (x1, z1 exclusivos) con lo importante del mapa: plano
+     * visto a menos de maxInterpDist de alguna medida, calor de la métrica (si m no es null),
+     * recorrido, paredes y objetos, con un margen alrededor.
      */
     public static int[] contentBounds(MapResult r, Metric m) {
         int W = r.width, H = r.height;
         int[] b = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
         float[] heat = m != null && r.heat != null ? r.heat[m.ordinal()] : null;
+        boolean noSignal = r.nearest == null || r.samples.isEmpty();
         for (int z = 0; z < H; z++) {
             for (int x = 0; x < W; x++) {
                 int i = z * W + x;
-                boolean drawn = r.type[i] != MapResult.UNKNOWN || (heat != null && heatVisible(r, i, heat[i]));
+                // Plano visto sólo si está cerca de alguna medida: manchas sueltas lejanas
+                // (reflejos, ventanas) no deben agrandar la imagen.
+                boolean seen = r.type[i] != MapResult.UNKNOWN && (noSignal || r.nearest[i] <= r.maxInterpDist);
+                boolean drawn = seen || (heat != null && heatVisible(r, i, heat[i]));
                 if (drawn) include(b, x, z);
             }
         }
