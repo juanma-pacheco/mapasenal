@@ -27,7 +27,15 @@ jobs:
       - name: Unit tests and lint
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest lintDebug --continue --no-daemon
+          set -o pipefail
+          ./gradlew testDebugUnitTest lintDebug --continue --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      # Surface compiler errors and Gradle failures as annotations.
+      - name: Gradle errors
+        if: failure()
+        run: |
+          grep -E '^e: |\.java:[0-9]+: error:|^\* What went wrong|^> |FAILED$' "$RUNNER_TEMP/gradle.log" \
+            | head -30 | sed 's/%/%25/g; s/^/::error title=Gradle::/' || true
 
       - name: Test report
         if: always()
