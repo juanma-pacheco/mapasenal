@@ -34,8 +34,9 @@ jobs:
       - name: Gradle errors
         if: failure()
         run: |
-          grep -E '^e: |\.java:[0-9]+: error:|^\* What went wrong|^> |FAILED$' "$RUNNER_TEMP/gradle.log" \
-            | head -30 | sed 's/%/%25/g; s/^/::error title=Gradle::/' || true
+          { grep -E 'error:|^e: |FAILED$|tests completed' "$RUNNER_TEMP/gradle.log" | grep -v '^> Task' || true
+            grep -A4 'What went wrong' "$RUNNER_TEMP/gradle.log" | grep -vE '^(--|\* What went wrong:?)$' || true
+          } | head -10 | sed 's/%/%25/g; s/^/::error title=Gradle::/'
 
       - name: Test report
         if: always()
