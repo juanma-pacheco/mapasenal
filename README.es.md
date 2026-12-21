@@ -52,14 +52,19 @@ y con la profundidad por cámara (Depth API).
 - Paredes: posición con unos pocos centímetros de error si se han visto bien.
 - Muebles: largo/ancho/alto con ±5–10 cm. Muebles altos pegados a la pared (armarios de
   casi 2 m) pueden quedar como parte de la pared.
-- La profundidad por cámara funciona hasta unos 4–5 m; más lejos se descarta.
+- La profundidad por cámara se usa hasta 3,5 m: su error crece rápido con la distancia y más lejos
+  se descarta.
 - La señal móvil la reporta el módem cada 1–2 s; en 5G NSA algunos móviles no dan todos los
   valores de 5G.
 
 ## Cómo funciona
 
-- `capture/DepthCollector`: profundidad "raw" de ARCore → puntos 3D del mundo → vóxeles de
-  5 cm, más puntos de seguimiento y planos detectados.
+- `core/AnchoredCapture`: el seguimiento AR acumula deriva y ARCore la corrige de golpe cuando
+  reconoce un sitio ya visto. Los puntos, el recorrido y las medidas se guardan relativos a anclajes
+  de ARCore (uno por metro recorrido), que ARCore recoloca al corregir su mapa, y se pasan al mundo
+  con la pose final de cada anclaje. Así las correcciones se aplican también a lo capturado antes.
+- `capture/DepthCollector`: profundidad "raw" de ARCore (hasta 3,5 m y sólo píxeles de confianza
+  alta) → puntos 3D → vóxeles de 5 cm, más puntos de seguimiento y planos detectados.
 - `capture/SignalSampler`: cada 0,5 s lee Wi-Fi y red móvil y lo asocia a la posición AR.
 - `core/MapBuilder` (Java puro, sin Android):
   1. suelo y techo por histograma de alturas;

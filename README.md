@@ -61,14 +61,19 @@ camera-based depth (Depth API).
 - Walls: positioned to within a few centimetres if they were seen well.
 - Furniture: length, width and height to within ±5–10 cm. Tall furniture against a wall
   (wardrobes close to 2 m high) may be merged into the wall.
-- Camera depth works up to about 4–5 m. Anything farther away is discarded.
+- Camera depth is used up to 3.5 m; its error grows quickly with distance, so anything farther
+  away is discarded.
 - The modem reports mobile signal every 1–2 s. On 5G NSA, some phones do not report every 5G
   value.
 
 ## How it works
 
-- `capture/DepthCollector`: ARCore raw depth → 3D world points → 5 cm voxels, plus tracking points
-  and detected planes.
+- `core/AnchoredCapture`: AR tracking drifts and ARCore corrects it in jumps when it recognises a
+  place it has seen. Points, path and readings are stored relative to ARCore anchors (one per metre
+  walked), which ARCore moves when it corrects its map, and are turned into world coordinates with
+  the anchors' final poses. That way corrections also apply to what was captured before them.
+- `capture/DepthCollector`: ARCore raw depth (up to 3.5 m, high-confidence pixels only) → 3D points
+  → 5 cm voxels, plus tracking points and detected planes.
 - `capture/SignalSampler`: reads Wi-Fi and mobile network every 0.5 s and ties each reading to the
   current AR position.
 - `core/MapBuilder` (plain Java, no Android dependencies):

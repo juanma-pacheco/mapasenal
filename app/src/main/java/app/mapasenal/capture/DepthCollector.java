@@ -18,6 +18,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 
+import app.mapasenal.core.AnchoredCapture;
 import app.mapasenal.core.VoxelCloud;
 
 /**
@@ -29,22 +30,28 @@ import app.mapasenal.core.VoxelCloud;
  *  - Puntos de seguimiento (feature points), útiles si el móvil no tiene Depth API.
  *  - Planos verticales y horizontales detectados, que se añaden al terminar.
  *
+ * Los puntos se guardan relativos al anclaje más cercano a la cámara (ver AnchoredCapture), para
+ * que las correcciones que ARCore hace de su mapa se apliquen también a lo ya capturado.
+ *
  * Se llama desde el hilo de OpenGL.
  */
 public final class DepthCollector {
     private static final String TAG = "DepthCollector";
 
-    private final VoxelCloud cloud;
+    private final AnchoredCapture store;
     private long lastDepthTs = -1;
     private long lastCloudTs = -1;
     private long lastDepthProc = 0;
     private final float[] m = new float[16];
 
-    /** Distancia máxima de profundidad aceptada (m): más lejos el error crece mucho. */
-    public float maxRange = 4.5f;
+    /**
+     * Distancia máxima de profundidad aceptada (m). El error de la profundidad por cámara crece
+     * con el cuadrado de la distancia; más lejos las paredes salen como abanicos de puntos.
+     */
+    public float maxRange = 3.5f;
     public float minRange = 0.25f;
     /** Confianza mínima (0-255) de cada píxel de profundidad. */
-    public int minConfidence = 110;
+    public int minConfidence = 160;
     /** Se toma 1 de cada `stride` píxeles en cada eje. */
     public int stride = 2;
     /** Intervalo mínimo entre imágenes de profundidad procesadas (ms). */
@@ -53,21 +60,22 @@ public final class DepthCollector {
     public volatile int depthFrames;
     public volatile int depthPoints;
 
-    public DepthCollector(VoxelCloud cloud) {
-        this.cloud = cloud;
+    public DepthCollector(AnchoredCapture store) {
+        this.store = store;
     }
 
-    public void onFrame(Frame frame, Camera camera, boolean useDepth) {
+    /** @param anchor anclaje al que atar lo que se ve en este fotograma, o -1 si no hay. */
+    public void onFrame(Frame frame, Camera camera, boolean useDepth, int anchor) {
         if (camera.getTrackingState() != TrackingState.TRACKING) return;
         long now = SystemClock.elapsedRealtime();
         if (useDepth && now - lastDepthProc >= depthIntervalMs) {
             lastDepthProc = now;
-            processDepth(frame, camera);
+            processDepth(frame, camera, anchor);
         }
-        processPointCloud(frame);
+        processPointCloud(frame, anchor);
     }
 
-    private void processDepth(Frame frame, Camera camera) {
+    private void processDepth(Frame frame, Camera camera, int anchor) {
         Image depth = null, conf = null;
         try {
             depth = frame.acquireRawDepthImage16Bits();
@@ -92,9 +100,12 @@ public final class DepthCollector {
             float fx = f[0] * w / dim[0], fy = f[1] * h / dim[1];
             float cx = pp[0] * w / dim[0], cy = pp[1] * h / dim[1];
 
-            // Pose de la cámara física: +X derecha, +Y arriba, -Z hacia donde mira
+            // Pose de la cámara física: +X derecha, +Y arriba, -Z hacia donde mira. Con anclaje,
+            // la matriz lleva de la cámara a las coordenadas del anclaje; sin él, al mundo.
             Pose pose = camera.getPose();
             pose.toMatrix(m, 0);
+            float[] mm = anchor >= 0 ? store.relative(anchor, m) : m;
+            VoxelCloud target = anchor >= 0 ? store.cloud(anchor) : null;
 
             // Unas 12.000 lecturas por imagen como máximo, sea cual sea la resolución
             int st = Math.max(stride, (int) Math.round(Math.sqrt(w * (double) h / 12000.0)));
@@ -111,10 +122,11 @@ public final class DepthCollector {
                     float xc = (u - cx) / fx * z;
                     float yc = -(v - cy) / fy * z;
                     float zc = -z;
-                    float wx = m[0] * xc + m[4] * yc + m[8] * zc + m[12];
-                    float wy = m[1] * xc + m[5] * yc + m[9] * zc + m[13];
-                    float wz = m[2] * xc + m[6] * yc + m[10] * zc + m[14];
-                    cloud.addPoint(wx, wy, wz, 1);
+                    float wx = mm[0] * xc + mm[4] * yc + mm[8] * zc + mm[12];
+                    float wy = mm[1] * xc + mm[5] * yc + mm[9] * zc + mm[13];
+                    float wz = mm[2] * xc + mm[6] * yc + mm[10] * zc + mm[14];
+                    if (target != null) target.addPoint(wx, wy, wz, 1);
+                    else store.addWorldPoint(-1, wx, wy, wz, 1);
                     added++;
                 }
             }
@@ -130,14 +142,14 @@ public final class DepthCollector {
         }
     }
 
-    private void processPointCloud(Frame frame) {
+    private void processPointCloud(Frame frame, int anchor) {
         try (PointCloud pc = frame.acquirePointCloud()) {
             if (pc.getTimestamp() == lastCloudTs) return;
             lastCloudTs = pc.getTimestamp();
             FloatBuffer b = pc.getPoints();
             while (b.remaining() >= 4) {
                 float x = b.get(), y = b.get(), z = b.get(), c = b.get();
-                if (c >= 0.3f) cloud.addPoint(x, y, z, 1);
+                if (c >= 0.3f) store.addWorldPoint(anchor, x, y, z, 1);
             }
         } catch (Throwable t) {
             Log.w(TAG, "Nube de puntos no disponible", t);
@@ -145,12 +157,13 @@ public final class DepthCollector {
     }
 
     /**
-     * Añade los planos detectados: los verticales como superficie de pared y el
-     * horizontal más bajo y grande como pista de la altura del suelo.
+     * Añade los planos detectados (en coordenadas del mundo actuales, ya corregidas): los
+     * verticales como superficie de pared y el horizontal más bajo y grande como pista de la
+     * altura del suelo.
      *
      * @return altura (Y) del suelo según los planos, o NaN.
      */
-    public float addPlanes(Session session) {
+    public float addPlanes(Session session, VoxelCloud cloud) {
         float floorHint = Float.NaN;
         for (Plane pl : session.getAllTrackables(Plane.class)) {
             if (pl.getTrackingState() != TrackingState.TRACKING || pl.getSubsumedBy() != null) continue;

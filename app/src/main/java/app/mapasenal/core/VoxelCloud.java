@@ -11,10 +11,16 @@ public final class VoxelCloud {
     private static final long M21 = (1L << 21) - 1;
 
     public final float voxel;
-    private final LongIntMap map = new LongIntMap(1 << 16);
+    private final LongIntMap map;
 
     public VoxelCloud(float voxel) {
+        this(voxel, 1 << 16);
+    }
+
+    /** @param expected número de vóxeles previsto (la tabla crece sola si hay más). */
+    public VoxelCloud(float voxel, int expected) {
         this.voxel = voxel;
+        this.map = new LongIntMap(expected);
     }
 
     static long encode(int ix, int iy, int iz) {

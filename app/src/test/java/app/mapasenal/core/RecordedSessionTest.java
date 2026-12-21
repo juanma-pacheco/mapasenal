@@ -11,20 +11,24 @@ import org.junit.Ignore;
 import org.junit.Test;
 
 /**
- * Procesado de dos mediciones reales hechas con un Galaxy A16 5G en una sola planta
- * (anonimizadas, ver RecordedSession): una centrada en red móvil 4G/5G y otra en Wi-Fi.
+ * Procesado de tres mediciones reales hechas con un Galaxy A16 5G en una sola planta
+ * (anonimizadas, ver RecordedSession): una centrada en red móvil 4G/5G y dos en Wi-Fi, la
+ * segunda con caminos de ida y vuelta. Las tres se grabaron antes de guardar los datos
+ * relativos a anclajes, así que tienen la deriva del seguimiento sin corregir.
  * Los valores esperados de las estadísticas son los del informe.txt que exportó la app.
  */
 public class RecordedSessionTest {
-    private static RecordedSession mobile, wifi;
-    private static MapResult mobileMap, wifiMap;
+    private static RecordedSession mobile, wifi, wifi2;
+    private static MapResult mobileMap, wifiMap, wifi2Map;
 
     @BeforeClass
     public static void load() throws Exception {
         mobile = RecordedSession.load("real_mobile");
         wifi = RecordedSession.load("real_wifi");
+        wifi2 = RecordedSession.load("real_wifi_2");
         mobileMap = mobile.build();
         wifiMap = wifi.build();
+        wifi2Map = wifi2.build();
     }
 
     @Test
@@ -33,6 +37,8 @@ public class RecordedSessionTest {
         assertEquals(294, wifi.samples.size());
         assertEquals(392, mobile.path.length / 3);
         assertEquals(1143, wifi.path.length / 3);
+        assertEquals(145, wifi2.samples.size());
+        assertEquals(533, wifi2.path.length / 3);
     }
 
     @Test
@@ -50,12 +56,14 @@ public class RecordedSessionTest {
         assertStats(wifiMap, Metric.WIFI_RSSI, 294, -47, -63, -27, 0f);
         assertStats(wifiMap, Metric.LTE_RSRP, 294, -99, -109, -92, 0.11f);
         assertFalse(wifiMap.hasData(Metric.NR_RSRP));
+        assertStats(wifi2Map, Metric.WIFI_RSSI, 145, -54, -61, -40, 0f);
+        assertStats(wifi2Map, Metric.LTE_RSRP, 145, -97, -102, -94, 0f);
     }
 
     @Test
     public void floorIsAtChestHeightBelowCamera() {
-        for (RecordedSession s : new RecordedSession[]{mobile, wifi}) {
-            MapResult r = s == mobile ? mobileMap : wifiMap;
+        for (RecordedSession s : new RecordedSession[]{mobile, wifi, wifi2}) {
+            MapResult r = s == mobile ? mobileMap : s == wifi ? wifiMap : wifi2Map;
             float camToFloor = medianCameraY(s) - r.floorY;
             assertTrue("cámara a " + camToFloor + " m del suelo", camToFloor > 1.1f && camToFloor < 1.6f);
         }
@@ -72,19 +80,22 @@ public class RecordedSessionTest {
         assertHeatNearSamples(mobile, mobileMap, Metric.LTE_RSRP, 2.0);
         assertHeatNearSamples(mobile, mobileMap, Metric.NR_RSRP, 3.0);
         assertHeatNearSamples(wifi, wifiMap, Metric.WIFI_RSSI, 2.0);
+        assertHeatNearSamples(wifi2, wifi2Map, Metric.WIFI_RSSI, 2.0);
     }
 
     /**
-     * Problema conocido: en estas dos mediciones no sale ninguna pared. El seguimiento AR da
-     * saltos de 1-2 m durante el recorrido (en la de Wi-Fi también ~0,9 m en vertical), así que
-     * las paredes vistas antes y después del salto no coinciden, y la parte alta de las paredes
-     * apenas se ve con el móvil a la altura del pecho.
+     * Problema conocido: en estas mediciones no sale ninguna pared. Se grabaron guardando todo en
+     * coordenadas del mundo, así que la deriva y los saltos del seguimiento AR (de hasta 1-2 m)
+     * no están corregidos y las paredes vistas en momentos distintos no coinciden. Además la
+     * profundidad lejana (hasta 4,5 m entonces) dibuja las paredes como abanicos de puntos en vez
+     * de líneas.
      */
     @Ignore("Problema conocido: saltos del seguimiento AR, ver comentario")
     @Test
     public void detectsWallsInRealSessions() {
         assertTrue(mobileMap.wallLength > 5f);
         assertTrue(wifiMap.wallLength > 5f);
+        assertTrue(wifi2Map.wallLength > 5f);
     }
 
     private static void assertStats(MapResult r, Metric m, int count, float median, float min, float max, float fracBad) {

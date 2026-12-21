@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 
+import app.mapasenal.core.AnchoredCapture;
 import app.mapasenal.core.Metric;
 import app.mapasenal.core.Sample;
 
@@ -36,8 +37,25 @@ public final class SignalSampler {
     private static final String TAG = "SignalSampler";
 
     public interface PoseSource {
-        /** Devuelve {x, y, z} si el seguimiento AR es válido, o null. */
-        float[] currentPosition();
+        /** Posición actual relativa a un anclaje si el seguimiento AR es válido, o null. */
+        AnchoredCapture.Ref currentPosition();
+    }
+
+    /** Pasa una referencia a coordenadas del mundo (con la pose final de su anclaje). */
+    public interface Resolver {
+        float[] world(AnchoredCapture.Ref ref);
+    }
+
+    private static final class Pending {
+        final long t;
+        final float[] v;
+        final AnchoredCapture.Ref ref;
+
+        Pending(long t, float[] v, AnchoredCapture.Ref ref) {
+            this.t = t;
+            this.v = v;
+            this.ref = ref;
+        }
     }
 
     private final TelephonyManager tm;
@@ -47,7 +65,7 @@ public final class SignalSampler {
     private Handler handler;
     private volatile boolean running;
 
-    private final List<Sample> samples = new ArrayList<>();
+    private final List<Pending> samples = new ArrayList<>();
     private final List<JSONObject> extras = new ArrayList<>();
 
     public long intervalMs = 500;
@@ -97,8 +115,14 @@ public final class SignalSampler {
         }
     };
 
-    public synchronized List<Sample> getSamples() {
-        return new ArrayList<>(samples);
+    /** Medidas con su posición en el mundo calculada ahora, con las poses finales de los anclajes. */
+    public synchronized List<Sample> getSamples(Resolver resolver) {
+        List<Sample> out = new ArrayList<>(samples.size());
+        for (Pending p : samples) {
+            float[] w = resolver.world(p.ref);
+            out.add(new Sample(p.t, w[0], w[1], w[2], p.v));
+        }
+        return out;
     }
 
     public synchronized List<JSONObject> getExtras() {
@@ -176,9 +200,9 @@ public final class SignalSampler {
         lastNrRsrp = v[Metric.NR_RSRP.ordinal()];
         lastNrSinr = v[Metric.NR_SINR.ordinal()];
 
-        float[] p = poseSource.currentPosition();
+        AnchoredCapture.Ref p = poseSource.currentPosition();
         if (p == null) return; // sin posición fiable no sirve la medida
-        Sample s = new Sample(now, p[0], p[1], p[2], v);
+        Pending s = new Pending(now, v, p);
         synchronized (this) {
             samples.add(s);
             extras.add(ex);

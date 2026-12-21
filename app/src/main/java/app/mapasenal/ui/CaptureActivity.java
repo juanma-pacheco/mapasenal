@@ -23,6 +23,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.ar.core.Anchor;
 import com.google.ar.core.ArCoreApk;
 import com.google.ar.core.Camera;
 import com.google.ar.core.Config;
@@ -39,7 +40,8 @@ import com.google.ar.core.exceptions.UnavailableUserDeclinedInstallationExceptio
 import org.json.JSONObject;
 
 import java.io.File;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -53,6 +55,7 @@ import app.mapasenal.capture.DepthCollector;
 import app.mapasenal.capture.SessionStore;
 import app.mapasenal.capture.SignalSampler;
 import app.mapasenal.core.Format;
+import app.mapasenal.core.AnchoredCapture;
 import app.mapasenal.core.VoxelCloud;
 
 /** Pantalla de medición: cámara AR, captura de profundidad y registro de señal. */
@@ -70,7 +73,13 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
     private DisplayRotationHelper rotationHelper;
     private boolean textureSet;
 
-    private final VoxelCloud cloud = new VoxelCloud(0.05f);
+    /** Puntos, recorrido y medidas relativos a anclajes de ARCore (ver AnchoredCapture). */
+    private final AnchoredCapture store = new AnchoredCapture(0.05f);
+    /** Anclajes de ARCore, en el mismo orden que en store. Sólo desde el hilo de OpenGL. */
+    private final List<Anchor> anchors = new ArrayList<>();
+    private final float[] poseTmp = new float[16];
+    private volatile AnchoredCapture.Ref currentRef;
+    private volatile int voxelCount;
     private DepthCollector depth;
     private SignalSampler sampler;
     private boolean depthSupported;
@@ -79,8 +88,8 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
     private volatile float px, py, pz;
     private volatile String trackingMessage = "Iniciando cámara…";
     private final Object pathLock = new Object();
-    private float[] path = new float[3 * 4096];
-    private int pathLen;
+    private final List<AnchoredCapture.Ref> pathRefs = new ArrayList<>();
+    private float lastPathX = Float.NaN, lastPathZ;
     private long lastPathTime;
     private float pathDistance;
 
@@ -142,8 +151,8 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         setContentView(root);
 
         rotationHelper = new DisplayRotationHelper(this);
-        depth = new DepthCollector(cloud);
-        sampler = new SignalSampler(this, () -> tracking ? new float[]{px, py, pz} : null);
+        depth = new DepthCollector(store);
+        sampler = new SignalSampler(this, () -> tracking ? currentRef : null);
         startTime = SystemClock.elapsedRealtime();
     }
 
@@ -268,13 +277,17 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
 
             boolean tr = cam.getTrackingState() == TrackingState.TRACKING;
             if (tr) {
+                updateAnchorPoses();
                 Pose p = cam.getPose();
                 px = p.tx();
                 py = p.ty();
                 pz = p.tz();
+                if (store.needsAnchor(px, py, pz)) createAnchor(s, px, py, pz);
+                int anchor = store.nearest(px, py, pz, Float.MAX_VALUE);
+                currentRef = store.ref(px, py, pz);
                 tracking = true;
-                addPathPoint(px, py, pz);
-                depth.onFrame(frame, cam, depthSupported);
+                addPathPoint(currentRef, px, pz);
+                depth.onFrame(frame, cam, depthSupported, anchor);
                 trackingMessage = "";
             } else {
                 tracking = false;
@@ -284,30 +297,65 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             if (stopRequested && !stopped) {
                 stopped = true;
                 tracking = false;
-                float floorHint = depth.addPlanes(s);
-                ui.post(() -> finishCapture(floorHint));
+                // Todo a coordenadas del mundo con las poses finales (corregidas) de los anclajes
+                updateAnchorPoses();
+                VoxelCloud merged = store.merged();
+                float floorHint = depth.addPlanes(s, merged);
+                float[] finalPath = worldPath();
+                ui.post(() -> finishCapture(merged, finalPath, floorHint));
             }
         } catch (Throwable t) {
             Log.e(TAG, "Error en el fotograma", t);
         }
     }
 
-    private void addPathPoint(float x, float y, float z) {
+    /** Copia las poses actuales de los anclajes (ARCore las corrige al reconocer sitios ya vistos). */
+    private void updateAnchorPoses() {
+        for (int i = 0; i < anchors.size(); i++) {
+            Anchor a = anchors.get(i);
+            if (a.getTrackingState() != TrackingState.TRACKING) continue;
+            a.getPose().toMatrix(poseTmp, 0);
+            store.setPose(i, poseTmp);
+        }
+    }
+
+    private void createAnchor(Session s, float x, float y, float z) {
+        try {
+            Anchor a = s.createAnchor(Pose.makeTranslation(x, y, z));
+            a.getPose().toMatrix(poseTmp, 0);
+            anchors.add(a);
+            store.addAnchor(poseTmp);
+        } catch (Throwable t) {
+            // Sin anclaje nuevo se usa el más cercano: peor ante correcciones, pero sigue midiendo
+            Log.w(TAG, "No se pudo crear un anclaje", t);
+        }
+    }
+
+    private void addPathPoint(AnchoredCapture.Ref ref, float x, float z) {
         long now = SystemClock.elapsedRealtime();
         if (now - lastPathTime < 100) return;
         synchronized (pathLock) {
-            if (pathLen >= 3) {
-                float dx = x - path[pathLen - 3], dz = z - path[pathLen - 1];
-                float d = (float) Math.hypot(dx, dz);
+            if (!Float.isNaN(lastPathX)) {
+                float d = (float) Math.hypot(x - lastPathX, z - lastPathZ);
                 if (d < 0.05f) return;
                 pathDistance += d;
             }
-            if (pathLen + 3 > path.length) path = Arrays.copyOf(path, path.length * 2);
-            path[pathLen++] = x;
-            path[pathLen++] = y;
-            path[pathLen++] = z;
+            lastPathX = x;
+            lastPathZ = z;
+            pathRefs.add(ref);
         }
         lastPathTime = now;
+    }
+
+    /** Recorrido en coordenadas del mundo con las poses actuales de los anclajes: x, y, z por punto. */
+    private float[] worldPath() {
+        List<AnchoredCapture.Ref> refs;
+        synchronized (pathLock) {
+            refs = new ArrayList<>(pathRefs);
+        }
+        float[] out = new float[refs.size() * 3];
+        for (int i = 0; i < refs.size(); i++) System.arraycopy(store.world(refs.get(i)), 0, out, i * 3, 3);
+        return out;
     }
 
     private static String reason(TrackingFailureReason r) {
@@ -337,17 +385,14 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             if (!miniBusy && now - lastMini > 1500 && !stopped) {
                 lastMini = now;
                 miniBusy = true;
-                final float[] pcopy;
-                final int plen;
-                synchronized (pathLock) {
-                    pcopy = Arrays.copyOf(path, pathLen);
-                    plen = pathLen;
-                }
                 final float camY = py;
                 worker.execute(() -> {
                     Bitmap b = null;
                     try {
-                        b = MiniMapView.build(cloud, pcopy, plen, camY, 300);
+                        VoxelCloud merged = store.merged();
+                        voxelCount = merged.size();
+                        float[] pcopy = worldPath();
+                        b = MiniMapView.build(merged, pcopy, pcopy.length, camY, 300);
                     } catch (Throwable t) {
                         Log.w(TAG, "Minimapa", t);
                     }
@@ -368,7 +413,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         if (!trackingMessage.isEmpty()) sb.append("⚠ ").append(trackingMessage).append('\n');
         sb.append(Format.of("Tiempo %d:%02d · Recorrido %.1f m · Medidas %d%n",
                 secs / 60, secs % 60, pathDistance, sampler.count()));
-        sb.append(Format.of("Puntos 3D: %d %s%n", cloud.size(),
+        sb.append(Format.of("Puntos 3D: %d %s%n", voxelCount,
                 depthSupported ? "(profundidad activa)" : "(sin profundidad)"));
         sb.append("Wi-Fi: ").append(fmt(sampler.lastWifi, "dBm"))
                 .append("   4G: ").append(fmt(sampler.lastLteRsrp, "dBm"))
@@ -387,14 +432,9 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         return Float.isNaN(v) ? "—" : Format.of("%.0f %s", v, unit);
     }
 
-    private void finishCapture(float floorHint) {
+    private void finishCapture(VoxelCloud cloud, float[] pcopy, float floorHint) {
         sampler.stop();
-        final float[] pcopy;
-        final int plen;
-        synchronized (pathLock) {
-            pcopy = Arrays.copyOf(path, pathLen);
-            plen = pathLen;
-        }
+        final int plen = pcopy.length;
         final File dir = SessionStore.newSessionDir(this);
         worker.execute(() -> {
             try {
@@ -404,7 +444,8 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 meta.put("depth", depthSupported);
                 meta.put("operator", sampler.operator());
                 meta.put("durationS", (SystemClock.elapsedRealtime() - startTime) / 1000);
-                SessionStore.save(dir, cloud, sampler.getSamples(), sampler.getExtras(), pcopy, plen, floorHint, meta);
+                meta.put("anchors", store.anchorCount());
+                SessionStore.save(dir, cloud, sampler.getSamples(store::world), sampler.getExtras(), pcopy, plen, floorHint, meta);
                 ui.post(() -> {
                     Intent i = new Intent(this, ResultActivity.class);
                     i.putExtra(ResultActivity.EXTRA_DIR, dir.getAbsolutePath());
