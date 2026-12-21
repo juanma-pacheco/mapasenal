@@ -1,0 +1,414 @@
+package app.mapasenal.ui;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.opengl.GLES20;
+import android.opengl.GLSurfaceView;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.google.ar.core.ArCoreApk;
+import com.google.ar.core.Camera;
+import com.google.ar.core.Config;
+import com.google.ar.core.Frame;
+import com.google.ar.core.Pose;
+import com.google.ar.core.Session;
+import com.google.ar.core.TrackingFailureReason;
+import com.google.ar.core.TrackingState;
+import com.google.ar.core.exceptions.CameraNotAvailableException;
+import com.google.ar.core.exceptions.UnavailableArcoreNotInstalledException;
+import com.google.ar.core.exceptions.UnavailableDeviceNotCompatibleException;
+import com.google.ar.core.exceptions.UnavailableUserDeclinedInstallationException;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+import app.mapasenal.ar.BackgroundRenderer;
+import app.mapasenal.ar.DisplayRotationHelper;
+import app.mapasenal.capture.DepthCollector;
+import app.mapasenal.capture.SessionStore;
+import app.mapasenal.capture.SignalSampler;
+import app.mapasenal.core.VoxelCloud;
+
+/** Pantalla de medición: cámara AR, captura de profundidad y registro de señal. */
+public class CaptureActivity extends Activity implements GLSurfaceView.Renderer {
+    private static final String TAG = "Capture";
+
+    private GLSurfaceView surface;
+    private TextView info;
+    private Button stopButton;
+    private MiniMapView miniMap;
+
+    private Session session;
+    private boolean installRequested;
+    private final BackgroundRenderer background = new BackgroundRenderer();
+    private DisplayRotationHelper rotationHelper;
+    private boolean textureSet;
+
+    private final VoxelCloud cloud = new VoxelCloud(0.05f);
+    private DepthCollector depth;
+    private SignalSampler sampler;
+    private boolean depthSupported;
+
+    private volatile boolean tracking;
+    private volatile float px, py, pz;
+    private volatile String trackingMessage = "Iniciando cámara…";
+    private final Object pathLock = new Object();
+    private float[] path = new float[3 * 4096];
+    private int pathLen;
+    private long lastPathTime;
+    private float pathDistance;
+
+    private volatile boolean stopRequested;
+    private volatile boolean stopped;
+    private long startTime;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private boolean miniBusy;
+    private long lastMini;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        FrameLayout root = new FrameLayout(this);
+        surface = new GLSurfaceView(this);
+        surface.setPreserveEGLContextOnPause(true);
+        surface.setEGLContextClientVersion(2);
+        surface.setEGLConfigChooser(8, 8, 8, 8, 16, 0);
+        surface.setRenderer(this);
+        surface.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+        root.addView(surface, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        info = new TextView(this);
+        info.setTextColor(Color.WHITE);
+        info.setBackgroundColor(Color.argb(150, 0, 0, 0));
+        info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        int pad = dp(10);
+        info.setPadding(pad, pad + dp(24), pad, pad);
+        root.addView(info, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+
+        miniMap = new MiniMapView(this);
+        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(dp(150), dp(150), Gravity.BOTTOM | Gravity.START);
+        mlp.setMargins(dp(12), 0, 0, dp(90));
+        root.addView(miniMap, mlp);
+
+        stopButton = new Button(this);
+        stopButton.setText("Terminar y procesar");
+        stopButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        stopButton.setOnClickListener(v -> {
+            stopButton.setEnabled(false);
+            stopButton.setText("Guardando…");
+            stopRequested = true;
+        });
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        blp.setMargins(0, 0, 0, dp(24));
+        root.addView(stopButton, blp);
+        setContentView(root);
+
+        rotationHelper = new DisplayRotationHelper(this);
+        depth = new DepthCollector(cloud);
+        sampler = new SignalSampler(this, () -> tracking ? new float[]{px, py, pz} : null);
+        startTime = SystemClock.elapsedRealtime();
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Hace falta permiso de cámara", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        if (session == null) {
+            try {
+                switch (ArCoreApk.getInstance().requestInstall(this, !installRequested)) {
+                    case INSTALL_REQUESTED:
+                        installRequested = true;
+                        return;
+                    case INSTALLED:
+                        break;
+                }
+                session = new Session(this);
+                configureSession();
+            } catch (UnavailableArcoreNotInstalledException | UnavailableUserDeclinedInstallationException e) {
+                fail("Instala o actualiza \"Servicios de Google Play para RA\" desde Play Store.");
+                return;
+            } catch (UnavailableDeviceNotCompatibleException e) {
+                fail("Este móvil no es compatible con ARCore.");
+                return;
+            } catch (Exception e) {
+                fail("No se pudo iniciar la realidad aumentada: " + e.getMessage());
+                return;
+            }
+        }
+        try {
+            session.resume();
+        } catch (CameraNotAvailableException e) {
+            fail("La cámara no está disponible. Cierra otras apps que la usen.");
+            session = null;
+            return;
+        }
+        surface.onResume();
+        rotationHelper.onResume();
+        if (!stopped) sampler.start();
+        ui.post(uiTick);
+    }
+
+    private void configureSession() {
+        Config cfg = new Config(session);
+        cfg.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
+        cfg.setFocusMode(Config.FocusMode.AUTO);
+        cfg.setUpdateMode(Config.UpdateMode.LATEST_CAMERA_IMAGE);
+        cfg.setLightEstimationMode(Config.LightEstimationMode.DISABLED);
+        depthSupported = session.isDepthModeSupported(Config.DepthMode.RAW_DEPTH_ONLY);
+        cfg.setDepthMode(depthSupported ? Config.DepthMode.RAW_DEPTH_ONLY : Config.DepthMode.DISABLED);
+        session.configure(cfg);
+        if (!depthSupported) {
+            Toast.makeText(this, "Este móvil no calcula profundidad: el plano será menos detallado.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void fail(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        finish();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        ui.removeCallbacks(uiTick);
+        if (session != null) {
+            rotationHelper.onPause();
+            surface.onPause();
+            session.pause();
+        }
+        sampler.stop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        worker.shutdown();
+        if (session != null) {
+            session.close();
+            session = null;
+        }
+    }
+
+    // ------------------------------- OpenGL -----------------------------------
+
+    @Override
+    public void onSurfaceCreated(GL10 gl, EGLConfig config) {
+        GLES20.glClearColor(0f, 0f, 0f, 1f);
+        background.createOnGlThread();
+        textureSet = false;
+    }
+
+    @Override
+    public void onSurfaceChanged(GL10 gl, int width, int height) {
+        rotationHelper.onSurfaceChanged(width, height);
+        GLES20.glViewport(0, 0, width, height);
+    }
+
+    @Override
+    public void onDrawFrame(GL10 gl) {
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        Session s = session;
+        if (s == null) return;
+        if (!textureSet) {
+            s.setCameraTextureName(background.getTextureId());
+            textureSet = true;
+        }
+        rotationHelper.updateSessionIfNeeded(s);
+        try {
+            Frame frame = s.update();
+            Camera cam = frame.getCamera();
+            background.draw(frame);
+            if (stopped) return;
+
+            boolean tr = cam.getTrackingState() == TrackingState.TRACKING;
+            if (tr) {
+                Pose p = cam.getPose();
+                px = p.tx();
+                py = p.ty();
+                pz = p.tz();
+                tracking = true;
+                addPathPoint(px, py, pz);
+                depth.onFrame(frame, cam, depthSupported);
+                trackingMessage = "";
+            } else {
+                tracking = false;
+                trackingMessage = reason(cam.getTrackingFailureReason());
+            }
+
+            if (stopRequested && !stopped) {
+                stopped = true;
+                tracking = false;
+                float floorHint = depth.addPlanes(s);
+                ui.post(() -> finishCapture(floorHint));
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "Error en el fotograma", t);
+        }
+    }
+
+    private void addPathPoint(float x, float y, float z) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastPathTime < 100) return;
+        synchronized (pathLock) {
+            if (pathLen >= 3) {
+                float dx = x - path[pathLen - 3], dz = z - path[pathLen - 1];
+                float d = (float) Math.hypot(dx, dz);
+                if (d < 0.05f) return;
+                pathDistance += d;
+            }
+            if (pathLen + 3 > path.length) path = Arrays.copyOf(path, path.length * 2);
+            path[pathLen++] = x;
+            path[pathLen++] = y;
+            path[pathLen++] = z;
+        }
+        lastPathTime = now;
+    }
+
+    private static String reason(TrackingFailureReason r) {
+        switch (r) {
+            case INSUFFICIENT_LIGHT:
+                return "Poca luz: enciende alguna luz";
+            case EXCESSIVE_MOTION:
+                return "Mueves el móvil muy rápido";
+            case INSUFFICIENT_FEATURES:
+                return "Apunta a zonas con más detalle (no a paredes lisas)";
+            case CAMERA_UNAVAILABLE:
+                return "Cámara no disponible";
+            case BAD_STATE:
+            case NONE:
+            default:
+                return "Buscando referencias: mueve el móvil despacio";
+        }
+    }
+
+    // ------------------------------- Interfaz ---------------------------------
+
+    private final Runnable uiTick = new Runnable() {
+        @Override
+        public void run() {
+            updateInfo();
+            long now = SystemClock.elapsedRealtime();
+            if (!miniBusy && now - lastMini > 1500 && !stopped) {
+                lastMini = now;
+                miniBusy = true;
+                final float[] pcopy;
+                final int plen;
+                synchronized (pathLock) {
+                    pcopy = Arrays.copyOf(path, pathLen);
+                    plen = pathLen;
+                }
+                final float camY = py;
+                worker.execute(() -> {
+                    Bitmap b = null;
+                    try {
+                        b = MiniMapView.build(cloud, pcopy, plen, camY, 300);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Minimapa", t);
+                    }
+                    final Bitmap fb = b;
+                    ui.post(() -> {
+                        miniBusy = false;
+                        if (fb != null) miniMap.setBitmap(fb);
+                    });
+                });
+            }
+            ui.postDelayed(this, 300);
+        }
+    };
+
+    private void updateInfo() {
+        StringBuilder sb = new StringBuilder();
+        long secs = (SystemClock.elapsedRealtime() - startTime) / 1000;
+        if (!trackingMessage.isEmpty()) sb.append("⚠ ").append(trackingMessage).append('\n');
+        sb.append(String.format(Locale.ROOT, "Tiempo %d:%02d · Recorrido %.1f m · Medidas %d%n",
+                secs / 60, secs % 60, pathDistance, sampler.count()));
+        sb.append(String.format(Locale.ROOT, "Puntos 3D: %d %s%n", cloud.size(),
+                depthSupported ? "(profundidad activa)" : "(sin profundidad)"));
+        sb.append("Wi-Fi: ").append(fmt(sampler.lastWifi, "dBm"))
+                .append("   4G: ").append(fmt(sampler.lastLteRsrp, "dBm"))
+                .append(" / SINR ").append(fmt(sampler.lastLteSinr, "dB"));
+        if (!Float.isNaN(sampler.lastNrRsrp)) {
+            sb.append("\n5G: ").append(fmt(sampler.lastNrRsrp, "dBm"))
+                    .append(" / SINR ").append(fmt(sampler.lastNrSinr, "dB"));
+        }
+        String cell = sampler.lastCell;
+        if (cell != null && !cell.isEmpty()) sb.append('\n').append(cell);
+        sb.append("\nCamina despacio, apunta a paredes, suelo y muebles; inclina el móvil arriba y abajo.");
+        info.setText(sb.toString());
+    }
+
+    private static String fmt(float v, String unit) {
+        return Float.isNaN(v) ? "—" : String.format(Locale.ROOT, "%.0f %s", v, unit);
+    }
+
+    private void finishCapture(float floorHint) {
+        sampler.stop();
+        final float[] pcopy;
+        final int plen;
+        synchronized (pathLock) {
+            pcopy = Arrays.copyOf(path, pathLen);
+            plen = pathLen;
+        }
+        final File dir = SessionStore.newSessionDir(this);
+        worker.execute(() -> {
+            try {
+                JSONObject meta = new JSONObject();
+                meta.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+                meta.put("android", Build.VERSION.RELEASE);
+                meta.put("depth", depthSupported);
+                meta.put("operator", sampler.operator());
+                meta.put("durationS", (SystemClock.elapsedRealtime() - startTime) / 1000);
+                SessionStore.save(dir, cloud, sampler.getSamples(), sampler.getExtras(), pcopy, plen, floorHint, meta);
+                ui.post(() -> {
+                    Intent i = new Intent(this, ResultActivity.class);
+                    i.putExtra(ResultActivity.EXTRA_DIR, dir.getAbsolutePath());
+                    startActivity(i);
+                    finish();
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "Error guardando", e);
+                ui.post(() -> {
+                    Toast.makeText(this, "Error al guardar: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    finish();
+                });
+            }
+        });
+    }
+}

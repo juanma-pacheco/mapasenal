@@ -1,0 +1,202 @@
+package app.mapasenal.capture;
+
+import android.media.Image;
+import android.os.SystemClock;
+import android.util.Log;
+
+import com.google.ar.core.Camera;
+import com.google.ar.core.CameraIntrinsics;
+import com.google.ar.core.Frame;
+import com.google.ar.core.Plane;
+import com.google.ar.core.PointCloud;
+import com.google.ar.core.Pose;
+import com.google.ar.core.Session;
+import com.google.ar.core.TrackingState;
+import com.google.ar.core.exceptions.NotYetAvailableException;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+
+import app.mapasenal.core.VoxelCloud;
+
+/**
+ * Convierte lo que ve la cámara en puntos 3D del mundo y los acumula en vóxeles.
+ *
+ * Fuentes:
+ *  - Profundidad "raw" de ARCore (estimada a partir del movimiento de la cámara, sin LiDAR),
+ *    filtrada por confianza. Es la fuente principal para paredes y muebles.
+ *  - Puntos de seguimiento (feature points), útiles si el móvil no tiene Depth API.
+ *  - Planos verticales y horizontales detectados, que se añaden al terminar.
+ *
+ * Se llama desde el hilo de OpenGL.
+ */
+public final class DepthCollector {
+    private static final String TAG = "DepthCollector";
+
+    private final VoxelCloud cloud;
+    private long lastDepthTs = -1;
+    private long lastCloudTs = -1;
+    private long lastDepthProc = 0;
+    private final float[] m = new float[16];
+
+    /** Distancia máxima de profundidad aceptada (m): más lejos el error crece mucho. */
+    public float maxRange = 4.5f;
+    public float minRange = 0.25f;
+    /** Confianza mínima (0-255) de cada píxel de profundidad. */
+    public int minConfidence = 110;
+    /** Se toma 1 de cada `stride` píxeles en cada eje. */
+    public int stride = 2;
+    /** Intervalo mínimo entre imágenes de profundidad procesadas (ms). */
+    public long depthIntervalMs = 200;
+
+    public volatile int depthFrames;
+    public volatile int depthPoints;
+
+    public DepthCollector(VoxelCloud cloud) {
+        this.cloud = cloud;
+    }
+
+    public void onFrame(Frame frame, Camera camera, boolean useDepth) {
+        if (camera.getTrackingState() != TrackingState.TRACKING) return;
+        long now = SystemClock.elapsedRealtime();
+        if (useDepth && now - lastDepthProc >= depthIntervalMs) {
+            lastDepthProc = now;
+            processDepth(frame, camera);
+        }
+        processPointCloud(frame);
+    }
+
+    private void processDepth(Frame frame, Camera camera) {
+        Image depth = null, conf = null;
+        try {
+            depth = frame.acquireRawDepthImage16Bits();
+            conf = frame.acquireRawDepthConfidenceImage();
+            if (depth.getTimestamp() == lastDepthTs) return;
+            lastDepthTs = depth.getTimestamp();
+
+            int w = depth.getWidth(), h = depth.getHeight();
+            Image.Plane dp = depth.getPlanes()[0];
+            ByteBuffer db = dp.getBuffer().order(ByteOrder.nativeOrder());
+            int dRow = dp.getRowStride(), dPix = dp.getPixelStride();
+            Image.Plane cp = conf.getPlanes()[0];
+            ByteBuffer cb = cp.getBuffer();
+            int cRow = cp.getRowStride(), cPix = cp.getPixelStride();
+            int cw = conf.getWidth(), ch = conf.getHeight();
+
+            // Intrínsecos de la cámara escalados a la resolución de la imagen de profundidad
+            CameraIntrinsics intr = camera.getTextureIntrinsics();
+            float[] f = intr.getFocalLength();
+            float[] pp = intr.getPrincipalPoint();
+            int[] dim = intr.getImageDimensions();
+            float fx = f[0] * w / dim[0], fy = f[1] * h / dim[1];
+            float cx = pp[0] * w / dim[0], cy = pp[1] * h / dim[1];
+
+            // Pose de la cámara física: +X derecha, +Y arriba, -Z hacia donde mira
+            Pose pose = camera.getPose();
+            pose.toMatrix(m, 0);
+
+            // Unas 12.000 lecturas por imagen como máximo, sea cual sea la resolución
+            int st = Math.max(stride, (int) Math.round(Math.sqrt(w * (double) h / 12000.0)));
+            int added = 0;
+            for (int v = 0; v < h; v += st) {
+                for (int u = 0; u < w; u += st) {
+                    int d = db.getShort(v * dRow + u * dPix) & 0xFFFF;
+                    if (d == 0) continue;
+                    float z = d * 0.001f;
+                    if (z < minRange || z > maxRange) continue;
+                    int cu = u * cw / w, cv = v * ch / h;
+                    int c = cb.get(cv * cRow + cu * cPix) & 0xFF;
+                    if (c < minConfidence) continue;
+                    float xc = (u - cx) / fx * z;
+                    float yc = -(v - cy) / fy * z;
+                    float zc = -z;
+                    float wx = m[0] * xc + m[4] * yc + m[8] * zc + m[12];
+                    float wy = m[1] * xc + m[5] * yc + m[9] * zc + m[13];
+                    float wz = m[2] * xc + m[6] * yc + m[10] * zc + m[14];
+                    cloud.addPoint(wx, wy, wz, 1);
+                    added++;
+                }
+            }
+            depthFrames++;
+            depthPoints += added;
+        } catch (NotYetAvailableException e) {
+            // La profundidad tarda unos segundos en estar disponible al empezar
+        } catch (Throwable t) {
+            Log.w(TAG, "Profundidad no procesada", t);
+        } finally {
+            if (depth != null) depth.close();
+            if (conf != null) conf.close();
+        }
+    }
+
+    private void processPointCloud(Frame frame) {
+        try (PointCloud pc = frame.acquirePointCloud()) {
+            if (pc.getTimestamp() == lastCloudTs) return;
+            lastCloudTs = pc.getTimestamp();
+            FloatBuffer b = pc.getPoints();
+            while (b.remaining() >= 4) {
+                float x = b.get(), y = b.get(), z = b.get(), c = b.get();
+                if (c >= 0.3f) cloud.addPoint(x, y, z, 1);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Nube de puntos no disponible", t);
+        }
+    }
+
+    /**
+     * Añade los planos detectados: los verticales como superficie de pared y el
+     * horizontal más bajo y grande como pista de la altura del suelo.
+     *
+     * @return altura (Y) del suelo según los planos, o NaN.
+     */
+    public float addPlanes(Session session) {
+        float floorHint = Float.NaN;
+        for (Plane pl : session.getAllTrackables(Plane.class)) {
+            if (pl.getTrackingState() != TrackingState.TRACKING || pl.getSubsumedBy() != null) continue;
+            Pose c = pl.getCenterPose();
+            if (pl.getType() == Plane.Type.HORIZONTAL_UPWARD_FACING) {
+                float area = pl.getExtentX() * pl.getExtentZ();
+                if (area >= 0.5f && (Float.isNaN(floorHint) || c.ty() < floorHint)) floorHint = c.ty();
+            } else if (pl.getType() == Plane.Type.VERTICAL) {
+                FloatBuffer poly = pl.getPolygon();
+                int np = poly.remaining() / 2;
+                if (np < 3) continue;
+                float[] px = new float[np], pz = new float[np];
+                float x0 = Float.POSITIVE_INFINITY, x1 = Float.NEGATIVE_INFINITY;
+                float z0 = Float.POSITIVE_INFINITY, z1 = Float.NEGATIVE_INFINITY;
+                for (int i = 0; i < np; i++) {
+                    px[i] = poly.get();
+                    pz[i] = poly.get();
+                    x0 = Math.min(x0, px[i]);
+                    x1 = Math.max(x1, px[i]);
+                    z0 = Math.min(z0, pz[i]);
+                    z1 = Math.max(z1, pz[i]);
+                }
+                float[] local = new float[3], world = new float[3];
+                for (float gx = x0; gx <= x1; gx += 0.05f) {
+                    for (float gz = z0; gz <= z1; gz += 0.05f) {
+                        if (!inside(px, pz, np, gx, gz)) continue;
+                        local[0] = gx;
+                        local[1] = 0f;
+                        local[2] = gz;
+                        c.transformPoint(local, 0, world, 0);
+                        cloud.addPoint(world[0], world[1], world[2], 3);
+                    }
+                }
+            }
+        }
+        return floorHint;
+    }
+
+    private static boolean inside(float[] xs, float[] zs, int n, float x, float z) {
+        boolean in = false;
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            if ((zs[i] > z) != (zs[j] > z)
+                    && x < (xs[j] - xs[i]) * (z - zs[i]) / (zs[j] - zs[i]) + xs[i]) {
+                in = !in;
+            }
+        }
+        return in;
+    }
+}
