@@ -80,8 +80,14 @@ camera-based depth (Depth API).
   place it has seen. Points, path and readings are stored relative to ARCore anchors (one per metre
   walked), which ARCore moves when it corrects its map, and are turned into world coordinates with
   the anchors' final poses. That way corrections also apply to what was captured before them.
-- `capture/DepthCollector`: ARCore raw depth (up to 3.5 m, high-confidence pixels only) → 3D points
-  → 5 cm voxels, plus tracking points and detected planes.
+  Only anchors ARCore is tracking receive new data.
+- `core/FrameJumpDetector`: if ARCore loses its bearings (for example with the camera close to a
+  plain wall) it can carry on with a new map rotated tens of degrees, and the anchors of the old
+  map are left behind. The gyroscope compares the turn ARCore reports between frames with the real
+  one; on a jump, the anchors left behind are moved with the estimated change until ARCore
+  recognises them again. The capture screen warns when the camera sees too little texture.
+- `capture/DepthCollector`: ARCore raw depth (up to 3.5 m, each image placed with the camera pose of
+  the moment it was taken) → 3D points → 5 cm voxels, plus tracking points and detected planes.
 - `capture/SignalSampler`: reads Wi-Fi and mobile network every 0.5 s and ties each reading to the
   current AR position.
 - `core/MapBuilder` (plain Java, no Android dependencies):

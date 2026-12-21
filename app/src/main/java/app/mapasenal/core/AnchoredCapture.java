@@ -14,6 +14,11 @@ import java.util.List;
  * Aquí todo se guarda relativo al anclaje más cercano (un sistema de referencia que ARCore
  * recoloca cuando corrige su mapa) y se pasa al mundo con la última pose conocida de cada anclaje.
  *
+ * Sólo se usan los anclajes que ARCore está siguiendo. Si ARCore pierde la referencia y empieza
+ * un mapa nuevo, los anclajes del anterior quedan en pausa con una pose que ya no vale en el
+ * sistema nuevo: se recolocan con el salto estimado (ver FrameJumpDetector y applyToLost) hasta
+ * que ARCore los reconozca de nuevo y dé su pose buena.
+ *
  * Las poses son matrices 4x4 por columnas (como android.opengl.Matrix y Pose.toMatrix): de
  * coordenadas del anclaje a coordenadas del mundo. Es segura entre hilos.
  */
@@ -38,6 +43,7 @@ public final class AnchoredCapture {
 
     public final float voxel;
     private final List<float[]> poses = new ArrayList<>();
+    private final List<Boolean> tracking = new ArrayList<>();
     private final List<VoxelCloud> clouds = new ArrayList<>();
     /** Puntos que no se pudieron atar a un anclaje (coordenadas del mundo). */
     private final VoxelCloud loose;
@@ -54,6 +60,7 @@ public final class AnchoredCapture {
     /** Registra un anclaje nuevo con su pose actual y devuelve su índice. */
     public synchronized int addAnchor(float[] pose) {
         poses.add(pose.clone());
+        tracking.add(Boolean.TRUE);
         clouds.add(new VoxelCloud(voxel, 1024));
         return poses.size() - 1;
     }
@@ -63,15 +70,41 @@ public final class AnchoredCapture {
         System.arraycopy(pose, 0, poses.get(anchor), 0, 16);
     }
 
+    /** Marca si ARCore sigue el anclaje: sólo los seguidos reciben puntos nuevos. */
+    public synchronized void setTracking(int anchor, boolean isTracking) {
+        tracking.set(anchor, isTracking);
+    }
+
+    public synchronized boolean isTracking(int anchor) {
+        return tracking.get(anchor);
+    }
+
+    /**
+     * Aplica un cambio de sistema de referencia (de antes a después de un salto de ARCore) a los
+     * anclajes que no se están siguiendo, cuya pose quedó en el sistema anterior.
+     *
+     * @return cuántos anclajes se han movido
+     */
+    public synchronized int applyToLost(float[] oldToNew) {
+        int n = 0;
+        for (int i = 0; i < poses.size(); i++) {
+            if (tracking.get(i)) continue;
+            poses.set(i, multiply(oldToNew, poses.get(i)));
+            n++;
+        }
+        return n;
+    }
+
     public synchronized float[] pose(int anchor) {
         return poses.get(anchor).clone();
     }
 
-    /** Anclaje más cercano a un punto del mundo a menos de maxDist, o -1. */
+    /** Anclaje seguido más cercano a un punto del mundo a menos de maxDist, o -1. */
     public synchronized int nearest(float x, float y, float z, float maxDist) {
         int best = -1;
         float bd = maxDist * maxDist;
         for (int i = 0; i < poses.size(); i++) {
+            if (!tracking.get(i)) continue;
             float[] m = poses.get(i);
             float dx = x - m[12], dy = y - m[13], dz = z - m[14];
             float d = dx * dx + dy * dy + dz * dz;
@@ -88,7 +121,7 @@ public final class AnchoredCapture {
         return poses.size() < MAX_ANCHORS && nearest(x, y, z, SPACING) < 0;
     }
 
-    /** Posición del mundo -> referencia al anclaje más cercano (sin límite de distancia). */
+    /** Posición del mundo -> referencia al anclaje seguido más cercano (sin límite de distancia). */
     public synchronized Ref ref(float x, float y, float z) {
         int a = nearest(x, y, z, Float.MAX_VALUE);
         if (a < 0) return new Ref(-1, x, y, z);

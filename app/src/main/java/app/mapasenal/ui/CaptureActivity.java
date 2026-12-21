@@ -43,6 +43,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -54,10 +55,12 @@ import app.mapasenal.ar.BackgroundRenderer;
 import app.mapasenal.ar.DisplayRotationHelper;
 import app.mapasenal.capture.DebugRecorder;
 import app.mapasenal.capture.DepthCollector;
+import app.mapasenal.capture.HeadingSensor;
 import app.mapasenal.capture.SessionStore;
 import app.mapasenal.capture.SignalSampler;
 import app.mapasenal.core.Format;
 import app.mapasenal.core.AnchoredCapture;
+import app.mapasenal.core.FrameJumpDetector;
 import app.mapasenal.core.VoxelCloud;
 
 /** Pantalla de medición: cámara AR, captura de profundidad y registro de señal. */
@@ -87,6 +90,14 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
     /** Registro de depuración que va con la medición (ver DebugRecorder). */
     private DebugRecorder recorder;
     private boolean recorderHandedOff;
+    /** Giroscopio, para notar cuándo ARCore cambia de mapa y gira su sistema de referencia. */
+    private HeadingSensor heading;
+    private final FrameJumpDetector jumpDetector = new FrameJumpDetector();
+    private final float[] camTmp = new float[16];
+    private int mapJumps;
+    /** Puntos de seguimiento del último fotograma que los trajo, y desde cuándo hay pocos. */
+    private int lastFeatures = -1;
+    private long fewFeaturesSince = -1;
     private boolean depthSupported;
 
     private volatile boolean tracking;
@@ -159,7 +170,9 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         depth = new DepthCollector(store);
         sampler = new SignalSampler(this, () -> tracking ? currentRef : null);
         startTime = SystemClock.elapsedRealtime();
+        heading = new HeadingSensor(this);
         recorder = new DebugRecorder(this, SessionStore.newDebugDir(this));
+        recorder.put("gyroHeading", heading.available());
         recordStaticInfo();
     }
 
@@ -238,6 +251,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         rotationHelper.onResume();
         if (!stopped) {
             sampler.start();
+            heading.start();
             recorder.startSensors();
             recorder.event("resume", "");
         }
@@ -288,6 +302,8 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             session.pause();
         }
         sampler.stop();
+        heading.stop();
+        jumpDetector.resetHeading(); // sólo lo usa el hilo de OpenGL, que está parado
         recorder.stopSensors();
         recorder.event("pause", "");
     }
@@ -342,13 +358,14 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 px = p.tx();
                 py = p.ty();
                 pz = p.tz();
+                checkMapJump(frame.getTimestamp(), p);
                 if (store.needsAnchor(px, py, pz)) createAnchor(s, px, py, pz);
                 anchor = store.nearest(px, py, pz, Float.MAX_VALUE);
                 currentRef = store.ref(px, py, pz);
                 tracking = true;
                 addPathPoint(currentRef, px, pz);
                 depth.onFrame(frame, cam, depthSupported, anchor);
-                trackingMessage = "";
+                trackingMessage = fewFeatures() ? "Poca textura: apunta a muebles u objetos, no a paredes lisas de cerca" : "";
             } else {
                 tracking = false;
                 trackingMessage = reason(cam.getTrackingFailureReason());
@@ -378,10 +395,38 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             TrackingState st = a.getTrackingState();
             Pose p = a.getPose();
             recorder.onAnchor(i, st, p);
+            store.setTracking(i, st == TrackingState.TRACKING);
             if (st != TrackingState.TRACKING) continue;
             p.toMatrix(poseTmp, 0);
             store.setPose(i, poseTmp);
         }
+    }
+
+    /**
+     * Si ARCore acaba de cambiar de mapa (su orientación salta sin que el giroscopio gire), recoloca
+     * los anclajes que se han quedado en el mapa anterior. Cuando ARCore los reconozca de nuevo,
+     * su pose sustituirá a esta estimación.
+     */
+    private void checkMapJump(long frameTs, Pose camPose) {
+        camPose.toMatrix(camTmp, 0);
+        float[] jump = jumpDetector.onFrame(frameTs, camTmp, heading.headingAt(frameTs));
+        if (jump == null) return;
+        int moved = store.applyToLost(jump);
+        mapJumps++;
+        recorder.event("map_jump", String.format(Locale.ROOT, "yaw_error_deg=%.1f step_m=%.2f gap_s=%.2f lost_anchors_moved=%d",
+                Math.toDegrees(jumpDetector.lastYawError), jumpDetector.lastStep, jumpDetector.lastGap, moved));
+    }
+
+    /** Si lleva más de un segundo viendo muy pocos puntos de seguimiento (riesgo de perderse). */
+    private boolean fewFeatures() {
+        if (depth.lastFeatureCount >= 0) lastFeatures = depth.lastFeatureCount;
+        long now = SystemClock.elapsedRealtime();
+        if (lastFeatures < 0 || lastFeatures >= 30) {
+            fewFeaturesSince = -1;
+            return false;
+        }
+        if (fewFeaturesSince < 0) fewFeaturesSince = now;
+        return now - fewFeaturesSince > 1000;
     }
 
     private void createAnchor(Session s, float x, float y, float z) {
@@ -513,6 +558,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 meta.put("operator", sampler.operator());
                 meta.put("durationS", (SystemClock.elapsedRealtime() - startTime) / 1000);
                 meta.put("anchors", store.anchorCount());
+                meta.put("mapJumps", mapJumps);
                 SessionStore.save(dir, cloud, sampler.getSamples(store::world), sampler.getExtras(), pcopy, plen, floorHint, meta);
                 if (!recorder.finishInto(dir)) Log.w(TAG, "No se pudo guardar el registro de depuración");
                 ui.post(() -> {

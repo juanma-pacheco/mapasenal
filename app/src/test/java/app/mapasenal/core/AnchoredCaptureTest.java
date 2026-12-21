@@ -6,6 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Test;
@@ -95,6 +96,31 @@ public class AnchoredCaptureTest {
         assertArrayEquals(new float[]{1f, 2f, 3f}, ac.world(r), 0f);
         ac.addWorldPoint(-1, 1.01f, 2.01f, 3.01f, 1);
         assertEquals(1, ac.merged().size());
+    }
+
+    @Test
+    public void lostAnchorsGetNoNewDataAndFollowTheEstimatedJump() {
+        AnchoredCapture ac = new AnchoredCapture(0.05f);
+        int old = ac.addAnchor(AnchoredCapture.translation(0, 0, 0));
+        ac.addWorldPoint(old, 0.52f, 0.02f, 0.02f, 1);
+        ac.setTracking(old, false);
+        // Ya no es candidato: hace falta un anclaje nuevo aunque esté al lado
+        assertEquals(-1, ac.nearest(0.1f, 0, 0, AnchoredCapture.SPACING));
+        assertTrue(ac.needsAnchor(0.1f, 0, 0));
+        int fresh = ac.addAnchor(AnchoredCapture.translation(0.1f, 0, 0));
+        assertEquals(fresh, ac.ref(0.2f, 0, 0).anchor);
+
+        // El sistema nuevo está desplazado 3 m: sólo se mueve el anclaje perdido
+        assertEquals(1, ac.applyToLost(AnchoredCapture.translation(3f, 0, 0)));
+        assertArrayEquals(new float[]{3f, 0, 0}, Arrays.copyOfRange(ac.pose(old), 12, 15), EPS);
+        assertArrayEquals(new float[]{0.1f, 0, 0}, Arrays.copyOfRange(ac.pose(fresh), 12, 15), EPS);
+        assertTrue(containsNear(voxelCenters(ac.merged()), 3.525f, 0.025f, 0.025f));
+
+        // Cuando ARCore lo reconoce, manda su pose
+        ac.setTracking(old, true);
+        ac.setPose(old, AnchoredCapture.translation(2.9f, 0, 0));
+        assertEquals(old, ac.nearest(2.9f, 0, 0, AnchoredCapture.SPACING));
+        assertEquals(0, ac.applyToLost(AnchoredCapture.translation(5f, 0, 0)));
     }
 
     private static List<float[]> voxelCenters(VoxelCloud c) {

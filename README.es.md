@@ -72,8 +72,15 @@ y con la profundidad por cámara (Depth API).
   reconoce un sitio ya visto. Los puntos, el recorrido y las medidas se guardan relativos a anclajes
   de ARCore (uno por metro recorrido), que ARCore recoloca al corregir su mapa, y se pasan al mundo
   con la pose final de cada anclaje. Así las correcciones se aplican también a lo capturado antes.
-- `capture/DepthCollector`: profundidad "raw" de ARCore (hasta 3,5 m y sólo píxeles de confianza
-  alta) → puntos 3D → vóxeles de 5 cm, más puntos de seguimiento y planos detectados.
+  Sólo reciben datos nuevos los anclajes que ARCore está siguiendo.
+- `core/FrameJumpDetector`: si ARCore pierde la referencia (p. ej. con la cámara pegada a una
+  pared lisa) puede seguir con un mapa nuevo girado decenas de grados, y los anclajes del mapa
+  anterior se quedan atrás. El giroscopio compara el giro que da ARCore entre fotogramas con el
+  real; si hay un salto, los anclajes que se quedaron atrás se recolocan con el cambio estimado
+  hasta que ARCore los reconozca. La pantalla de captura avisa cuando la cámara ve poca textura.
+- `capture/DepthCollector`: profundidad "raw" de ARCore (hasta 3,5 m, cada imagen colocada con la
+  pose de la cámara del instante en que se tomó) → puntos 3D → vóxeles de 5 cm, más puntos de
+  seguimiento y planos detectados.
 - `capture/SignalSampler`: cada 0,5 s lee Wi-Fi y red móvil y lo asocia a la posición AR.
 - `core/MapBuilder` (Java puro, sin Android):
   1. suelo y techo por histograma de alturas;

@@ -50,10 +50,16 @@ public final class DepthCollector {
      */
     public float maxRange = 3.5f;
     public float minRange = 0.25f;
-    /** Confianza mínima (0-255) de cada píxel de profundidad. */
-    public int minConfidence = 160;
-    /** Se toma 1 de cada `stride` píxeles en cada eje. */
-    public int stride = 2;
+    /**
+     * Confianza mínima (0-255) de cada píxel de profundidad. Medido en un Galaxy A16 (profundidad
+     * de 160x90): la mediana de confianza es 4 y por encima de 15 el ruido ya no baja (unos 10 cm
+     * en el suelo); con 160 se descartaba el 99 % de los píxeles sin ganar precisión.
+     */
+    public int minConfidence = 15;
+    /** Se toma 1 de cada `stride` píxeles en cada eje (y nunca más de unos 15.000 por imagen). */
+    public int stride = 1;
+    /** Diferencia máxima (ns) entre la imagen de profundidad y el fotograma cuya pose se usa. */
+    private static final long POSE_MATCH_NS = 10_000_000L;
     /** Intervalo mínimo entre imágenes de profundidad procesadas (ms). */
     public long depthIntervalMs = 200;
 
@@ -130,20 +136,25 @@ public final class DepthCollector {
             // coordenadas del anclaje; sin él, al mundo.
             long dts = lastDepthTs;
             lastDepthLagNs = frame.getTimestamp() - dts;
-            lastDepthPoseMatched = false;
+            // La marca de la profundidad no coincide exactamente con la del fotograma (unos 2 ms
+            // de diferencia): se toma el fotograma más cercano.
+            int best = -1;
+            long bestDiff = POSE_MATCH_NS;
             for (int i = 0; i < HISTORY; i++) {
-                if (historyTs[i] == dts) {
-                    System.arraycopy(historyPose[i], 0, m, 0, 16);
-                    lastDepthPoseMatched = true;
-                    break;
+                long diff = Math.abs(historyTs[i] - dts);
+                if (historyTs[i] != 0 && diff <= bestDiff) {
+                    bestDiff = diff;
+                    best = i;
                 }
             }
-            if (!lastDepthPoseMatched) camera.getPose().toMatrix(m, 0);
+            lastDepthPoseMatched = best >= 0;
+            if (lastDepthPoseMatched) System.arraycopy(historyPose[best], 0, m, 0, 16);
+            else camera.getPose().toMatrix(m, 0);
             float[] mm = anchor >= 0 ? store.relative(anchor, m) : m;
             VoxelCloud target = anchor >= 0 ? store.cloud(anchor) : null;
 
-            // Unas 12.000 lecturas por imagen como máximo, sea cual sea la resolución
-            int st = Math.max(stride, (int) Math.round(Math.sqrt(w * (double) h / 12000.0)));
+            // Unas 15.000 lecturas por imagen como máximo, sea cual sea la resolución
+            int st = Math.max(stride, (int) Math.ceil(Math.sqrt(w * (double) h / 15000.0)));
             int added = 0;
             for (int v = 0; v < h; v += st) {
                 for (int u = 0; u < w; u += st) {
