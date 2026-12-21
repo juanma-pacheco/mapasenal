@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import java.io.IOException;
 import java.util.Arrays;
 
 import org.junit.BeforeClass;
@@ -21,7 +20,7 @@ public class RecordedSessionTest {
     private static MapResult mobileMap, wifiMap;
 
     @BeforeClass
-    public static void load() throws IOException {
+    public static void load() throws Exception {
         mobile = RecordedSession.load("real_mobile");
         wifi = RecordedSession.load("real_wifi");
         mobileMap = mobile.build();

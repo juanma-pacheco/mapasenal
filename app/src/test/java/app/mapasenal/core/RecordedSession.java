@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.zip.GZIPInputStream;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -26,7 +27,7 @@ public final class RecordedSession {
     public float[] path = new float[0];
     public float floorHint = Float.NaN;
 
-    public static RecordedSession load(String name) throws IOException {
+    public static RecordedSession load(String name) throws IOException, JSONException {
         RecordedSession s = new RecordedSession();
         String base = "/sessions/" + name + "/";
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(
