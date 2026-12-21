@@ -12,151 +12,29 @@ import java.util.*;
 import java.util.List;
 
 /**
- * Banco de pruebas sin Android: genera una vivienda sintética (paredes, puertas,
- * muebles, router), simula lo que verían la cámara de profundidad y los sensores
- * de señal, ejecuta MapBuilder y comprueba/pinta el resultado.
+ * Banco de pruebas sin Android: genera la vivienda sintética de SyntheticHouse, ejecuta
+ * MapBuilder, imprime cómo se compara con la realidad y pinta los mapas en PNG.
+ * Las comprobaciones automáticas están en los tests JUnit (app/src/test).
  */
 public class SyntheticTest {
-    static final Random rnd = new Random(42);
-    static final double ROT = Math.toRadians(20); // la casa no está alineada con el mundo AR
-    static final double TX = -3.0, TZ = 2.0;
-    static final double FLOOR = -1.4; // el AR empieza con la cámara a ~1.4 m del suelo
-    static final double CEIL = 2.5;
-
-    // Paredes (planta local, metros): x1,z1,x2,z2, exterior?
-    static final double[][] WALLS = {
-            {0, 0, 8, 0, 1}, {8, 0, 8, 6, 1}, {8, 6, 0, 6, 1}, {0, 6, 0, 0, 1},
-            {4, 0, 4, 1.0, 0}, {4, 1.8, 4, 4.2, 0}, {4, 5.0, 4, 6, 0},
-            {4, 3, 5, 3, 0}, {5.8, 3, 8, 3, 0},
-    };
-    // Huecos de puerta (para dinteles): x1,z1,x2,z2
-    static final double[][] DOORS = {{4, 1.0, 4, 1.8}, {4, 4.2, 4, 5.0}, {5, 3, 5.8, 3}};
-    // Muebles: cx, cz, largo(x), ancho(z), alto, tipo(0=bloque,1=mesa)
-    static final double[][] FURN = {
-            {1.5, 1.0, 2.0, 0.9, 0.80, 0},   // sofá
-            {2.0, 4.0, 1.2, 0.8, 0.75, 1},   // mesa
-            {6.0, 1.5, 2.0, 1.5, 0.50, 0},   // cama
-            {7.65, 5.0, 0.6, 1.0, 1.90, 0},  // armario (alto, pegado a pared)
-    };
-    static final double[] ROUTER = {1.0, 5.5};
-
     static double KEEP = Double.parseDouble(System.getProperty("keep", "0.7"));
     static double NOISE = Double.parseDouble(System.getProperty("noise", "0.015"));
-    static VoxelCloud cloud = new VoxelCloud(0.05f);
-
-    static void addLocal(double x, double h, double z) {
-        if (rnd.nextDouble() > KEEP) return; // huecos de la profundidad
-        for (int rep = 0; rep < 2; rep++) {
-            double nx = x + rnd.nextGaussian() * NOISE, nz = z + rnd.nextGaussian() * NOISE;
-            double nh = h + rnd.nextGaussian() * NOISE;
-            double wx = nx * Math.cos(ROT) - nz * Math.sin(ROT) + TX;
-            double wz = nx * Math.sin(ROT) + nz * Math.cos(ROT) + TZ;
-            cloud.addPoint((float) wx, (float) (FLOOR + nh), (float) wz, 1);
-        }
-    }
-
-    static double[] toWorld(double x, double z) {
-        return new double[]{x * Math.cos(ROT) - z * Math.sin(ROT) + TX, x * Math.sin(ROT) + z * Math.cos(ROT) + TZ};
-    }
 
     public static void main(String[] args) throws Exception {
-        // --- Paredes: dos caras (interiores sólo la cara de dentro) ---
-        for (double[] w : WALLS) {
-            double len = Math.hypot(w[2] - w[0], w[3] - w[1]);
-            double ux = (w[2] - w[0]) / len, uz = (w[3] - w[1]) / len;
-            double nx = -uz, nz = ux;
-            for (double s = 0; s <= len; s += 0.025) {
-                for (double h = 0; h <= CEIL; h += 0.025) {
-                    double px = w[0] + ux * s, pz = w[1] + uz * s;
-                    if (w[4] == 1) {
-                        // exterior: cara hacia dentro de la vivienda (centro 4,3)
-                        double sgn = ((4 - px) * nx + (3 - pz) * nz) > 0 ? 1 : -1;
-                        addLocal(px + sgn * nx * 0.05, h, pz + sgn * nz * 0.05);
-                    } else {
-                        addLocal(px + nx * 0.05, h, pz + nz * 0.05);
-                        addLocal(px - nx * 0.05, h, pz - nz * 0.05);
-                    }
-                }
-            }
-        }
-        // Dinteles sobre las puertas (2.03 -> techo)
-        for (double[] d : DOORS) {
-            double len = Math.hypot(d[2] - d[0], d[3] - d[1]);
-            double ux = (d[2] - d[0]) / len, uz = (d[3] - d[1]) / len;
-            for (double s = 0; s <= len; s += 0.025)
-                for (double h = 2.03; h <= CEIL; h += 0.025) addLocal(d[0] + ux * s, h, d[1] + uz * s);
-        }
-        // Suelo y (parte del) techo
-        for (double x = 0.05; x < 8; x += 0.05)
-            for (double z = 0.05; z < 6; z += 0.05) {
-                if (!insideFurniture(x, z)) addLocal(x, 0, z);
-                if (rnd.nextDouble() < 0.4) addLocal(x, CEIL, z);
-            }
-        // Muebles
-        for (double[] f : FURN) {
-            double x0 = f[0] - f[2] / 2, x1 = f[0] + f[2] / 2, z0 = f[1] - f[3] / 2, z1 = f[1] + f[3] / 2, h = f[4];
-            for (double x = x0; x <= x1; x += 0.025)
-                for (double z = z0; z <= z1; z += 0.025) addLocal(x, h, z); // tapa
-            if (f[5] == 0) { // laterales
-                for (double hh = 0; hh <= h; hh += 0.025) {
-                    for (double x = x0; x <= x1; x += 0.025) {
-                        addLocal(x, hh, z0);
-                        addLocal(x, hh, z1);
-                    }
-                    for (double z = z0; z <= z1; z += 0.025) {
-                        addLocal(x0, hh, z);
-                        addLocal(x1, hh, z);
-                    }
-                }
-            } else { // mesa: canto del tablero + 4 patas
-                for (double hh = h - 0.04; hh <= h; hh += 0.02)
-                    for (double x = x0; x <= x1; x += 0.025) {
-                        addLocal(x, hh, z0);
-                        addLocal(x, hh, z1);
-                    }
-                double[][] legs = {{x0 + 0.05, z0 + 0.05}, {x1 - 0.05, z0 + 0.05}, {x0 + 0.05, z1 - 0.05}, {x1 - 0.05, z1 - 0.05}};
-                for (double[] l : legs) for (double hh = 0; hh < h; hh += 0.025) addLocal(l[0], hh, l[1]);
-            }
-        }
+        SyntheticHouse house = SyntheticHouse.generate(42, KEEP, NOISE);
+        VoxelCloud cloud = house.cloud;
+        List<Sample> samples = house.samples;
+        float[] path = house.path;
+        int pathPoints = path.length / 3;
 
-        // --- Recorrido y medidas ---
-        double[][] wp = {{2.5, 2.5}, {1.0, 3.0}, {1.2, 5.2}, {3.5, 4.6}, {4.0, 4.6}, {6.5, 4.5}, {5.4, 3.6},
-                {5.4, 3.0}, {5.4, 2.6}, {7.2, 2.6}, {4.5, 1.4}, {4.0, 1.4}, {3.0, 1.9}, {2.5, 2.5}};
-        List<float[]> pathPts = new ArrayList<>();
-        List<Sample> samples = new ArrayList<>();
-        double acc = 0;
-        long t = 0;
-        for (int i = 1; i < wp.length; i++) {
-            double len = Math.hypot(wp[i][0] - wp[i - 1][0], wp[i][1] - wp[i - 1][1]);
-            for (double s = 0; s < len; s += 0.05) {
-                double x = wp[i - 1][0] + (wp[i][0] - wp[i - 1][0]) * s / len;
-                double z = wp[i - 1][1] + (wp[i][1] - wp[i - 1][1]) * s / len;
-                double[] w = toWorld(x, z);
-                float y = (float) (FLOOR + 1.4 + rnd.nextGaussian() * 0.04);
-                pathPts.add(new float[]{(float) w[0], y, (float) w[1]});
-                acc += 0.05;
-                t += 100;
-                if (acc >= 0.2) {
-                    acc = 0;
-                    float[] v = Sample.emptyValues();
-                    v[Metric.WIFI_RSSI.ordinal()] = (float) wifi(x, z);
-                    v[Metric.LTE_RSRP.ordinal()] = (float) (-112 + 3 * Math.sin(x) + rnd.nextGaussian() * 1.5);
-                    v[Metric.LTE_SINR.ordinal()] = (float) (1 + 2 * Math.cos(z) + rnd.nextGaussian());
-                    samples.add(new Sample(t, (float) w[0], y, (float) w[1], v));
-                }
-            }
-        }
-        float[] path = new float[pathPts.size() * 3];
-        for (int i = 0; i < pathPts.size(); i++) System.arraycopy(pathPts.get(i), 0, path, i * 3, 3);
-
-        System.out.println("Vóxeles: " + cloud.size() + ", recorrido: " + pathPts.size() + " puntos, medidas: " + samples.size());
+        System.out.println("Vóxeles: " + cloud.size() + ", recorrido: " + pathPoints + " puntos, medidas: " + samples.size());
         long t0 = System.nanoTime();
         MapResult r = MapBuilder.build(cloud, samples, path, Float.NaN, null, s -> System.out.println("  · " + s));
         System.out.printf(Locale.ROOT, "Procesado en %.2f s, rejilla %d×%d%n", (System.nanoTime() - t0) / 1e9, r.width, r.height);
         System.out.printf(Locale.ROOT, "Suelo detectado y=%.3f (real %.3f), techo %.3f (real %.3f)%n",
-                r.floorY, FLOOR, r.ceilingY, FLOOR + CEIL);
+                r.floorY, SyntheticHouse.FLOOR, r.ceilingY, SyntheticHouse.FLOOR + SyntheticHouse.CEIL);
         System.out.printf(Locale.ROOT, "Orientación dominante: %.1f° (real %.1f° mod 90)%n",
-                Math.toDegrees(r.dominantAngle) % 90, Math.toDegrees(ROT) % 90);
+                Math.toDegrees(r.dominantAngle) % 90, Math.toDegrees(SyntheticHouse.ROT) % 90);
         System.out.println("Tramos de pared:");
         for (WallSegment w : r.walls) {
             double ang = Math.toDegrees(Math.atan2(w.z2 - w.z1, w.x2 - w.x1));
@@ -171,27 +49,14 @@ public class SyntheticTest {
         render(r, Metric.LTE_RSRP, "tools/test_lte.png");
     }
 
-    static boolean insideFurniture(double x, double z) {
-        for (double[] f : FURN)
-            if (Math.abs(x - f[0]) < f[2] / 2 && Math.abs(z - f[1]) < f[3] / 2 && f[5] == 0) return true;
-        return false;
-    }
-
-    static double wifi(double x, double z) {
-        double d = Math.max(0.5, Math.hypot(x - ROUTER[0], z - ROUTER[1]));
-        int walls = 0;
-        for (double[] w : WALLS)
-            if (Line2D.linesIntersect(ROUTER[0], ROUTER[1], x, z, w[0], w[1], w[2], w[3])) walls++;
-        return -32 - 10 * 2.6 * Math.log10(d) - 6 * walls + rnd.nextGaussian() * 2;
-    }
-
     /** Compara los objetos detectados con los muebles reales. */
     static void checkObjects(MapResult r) {
-        String[] names = {"sofá", "mesa", "cama", "armario"};
+        String[] names = SyntheticHouse.FURN_NAMES;
+        double[][] FURN = SyntheticHouse.FURN;
         System.out.println("Comprobación de muebles (real -> detectado):");
         for (int i = 0; i < FURN.length; i++) {
             double[] f = FURN[i];
-            double[] c = toWorld(f[0], f[1]);
+            double[] c = SyntheticHouse.toWorld(f[0], f[1]);
             DetectedObject best = null;
             double bd = 1e9;
             for (DetectedObject o : r.objects) {
@@ -213,18 +78,17 @@ public class SyntheticTest {
 
     /** Error del mapa de calor de Wi-Fi frente al modelo real en puntos no medidos. */
     static void checkWifi(MapResult r) {
+        Random rnd = new Random(7);
         double se = 0;
         int n = 0;
         for (int k = 0; k < 400; k++) {
             double x = 0.3 + rnd.nextDouble() * 7.4, z = 0.3 + rnd.nextDouble() * 5.4;
-            double[] w = toWorld(x, z);
+            double[] w = SyntheticHouse.toWorld(x, z);
             int cx = (int) ((w[0] - r.originX) / r.cell), cz = (int) ((w[1] - r.originZ) / r.cell);
             if (cx < 0 || cz < 0 || cx >= r.width || cz >= r.height) continue;
             float v = r.heat[Metric.WIFI_RSSI.ordinal()][cz * r.width + cx];
             if (Float.isNaN(v)) continue;
-            double truth = -32 - 26 * Math.log10(Math.max(0.5, Math.hypot(x - ROUTER[0], z - ROUTER[1])));
-            for (double[] wl : WALLS)
-                if (Line2D.linesIntersect(ROUTER[0], ROUTER[1], x, z, wl[0], wl[1], wl[2], wl[3])) truth -= 6;
+            double truth = SyntheticHouse.wifiTruth(x, z);
             se += (v - truth) * (v - truth);
             n++;
         }

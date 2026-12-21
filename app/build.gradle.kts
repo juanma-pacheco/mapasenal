@@ -43,11 +43,18 @@ android {
     }
 
     lint {
-        abortOnError = false
+        // Errors fail the build; warnings are reported but do not.
+        abortOnError = true
         checkReleaseBuilds = false
+        xmlReport = true
+        htmlReport = true
     }
 }
 
 dependencies {
     implementation("com.google.ar:core:1.58.0")
+
+    testImplementation("junit:junit:4.13.2")
+    // Real org.json for unit tests (android.jar only has stubs).
+    testImplementation("org.json:json:20250517")
 }

@@ -81,7 +81,9 @@ camera-based depth (Depth API).
      oriented bounding box;
   5. builds the heatmap by inverse-distance weighting, with a distance that penalises crossing
      walls, clipped to the inside of the home.
-- `tools/SyntheticTest.java`: a simulated house for testing the processing without a phone.
+- `app/src/test`: JUnit tests. They run the processing on a simulated house (`SyntheticHouse`) and on
+  two real recordings (anonymised: no cell or Wi-Fi identifiers, no device, operator or dates).
+- `tools/SyntheticTest.java`: runs the simulated house and draws the maps as PNG.
 
 ## Building
 
@@ -89,14 +91,20 @@ Open the folder in Android Studio, or, with the Android SDK installed:
 
     ./gradlew assembleRelease
 
-GitHub Actions builds the APK on every push (download it from the run's artifacts). Pushing a
+GitHub Actions runs the unit tests and Android Lint on every push and pull request (lint errors fail
+the build; warnings show up as annotations). If they pass, it builds the APK (download it from the run's artifacts). Pushing a
 `v*` tag also publishes a release with the APK attached. The release key comes from the
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` repository secrets;
 without them the APK is signed with the debug key.
 
-To test the processing on your computer:
+Unit tests and lint:
 
-    javac -d build/test app/src/main/java/app/mapasenal/core/*.java tools/SyntheticTest.java
+    ./gradlew testDebugUnitTest lintDebug
+
+To draw the simulated house on your computer (only needs a JDK):
+
+    javac -d build/test app/src/main/java/app/mapasenal/core/*.java \
+        app/src/test/java/app/mapasenal/core/SyntheticHouse.java tools/SyntheticTest.java
     java -cp build/test SyntheticTest
 
 ## License

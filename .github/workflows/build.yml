@@ -1,14 +1,57 @@
-name: Build APK
+name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 jobs:
+  check:
+    name: Unit tests and lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests and lint
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest lintDebug --continue --no-daemon
+
+      - name: Test report
+        if: always()
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: app/build/test-results/**/TEST-*.xml
+          check_name: Unit test results
+          include_passed: true
+
+      - name: Lint annotations
+        if: always()
+        run: python3 .github/scripts/lint_annotations.py app/build/reports/lint-results-debug.xml
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+
   build:
+    name: Build APK
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: write

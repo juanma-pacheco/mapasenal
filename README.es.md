@@ -69,7 +69,10 @@ y con la profundidad por cámara (Depth API).
   4. objetos como grupos conectados, medidos sobre los puntos 3D con caja orientada;
   5. mapa de calor por distancia inversa con una distancia que penaliza cruzar paredes,
      recortado al interior de la vivienda.
-- `tools/SyntheticTest.java`: casa simulada para probar el procesado sin móvil.
+- `app/src/test`: tests JUnit. Ejecutan el procesado sobre una casa simulada (`SyntheticHouse`) y
+  sobre dos mediciones reales (anonimizadas: sin identificadores de celda ni de Wi-Fi, sin móvil,
+  operador ni fechas).
+- `tools/SyntheticTest.java`: ejecuta la casa simulada y pinta los mapas en PNG.
 
 ## Compilar
 
@@ -77,12 +80,18 @@ Android Studio (abrir la carpeta) o, con el SDK instalado:
 
     ./gradlew assembleRelease
 
-GitHub Actions compila el APK en cada push (se descarga desde los artifacts de la ejecución). Al
+GitHub Actions pasa los tests unitarios y Android Lint en cada push y pull request (los errores de
+lint rompen el build; los avisos salen como anotaciones). Si pasan, compila el APK (se descarga desde los artifacts de la ejecución). Al
 subir una etiqueta `v*` publica además una release con el APK. La clave de firma sale de los
 secretos del repo `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` y `KEY_PASSWORD`; sin ellos
 se firma con la clave de depuración.
 
-Prueba del procesado en el ordenador:
+Tests unitarios y lint:
 
-    javac -d build/test app/src/main/java/app/mapasenal/core/*.java tools/SyntheticTest.java
+    ./gradlew testDebugUnitTest lintDebug
+
+Para pintar la casa simulada en el ordenador (sólo hace falta un JDK):
+
+    javac -d build/test app/src/main/java/app/mapasenal/core/*.java \
+        app/src/test/java/app/mapasenal/core/SyntheticHouse.java tools/SyntheticTest.java
     java -cp build/test SyntheticTest
