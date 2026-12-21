@@ -10,7 +10,8 @@ y con la profundidad por cámara (Depth API).
 
 ## Instalar
 
-1. Copia `MapaSenal.apk` al móvil y ábrelo.
+1. Descarga `MapaSenal.apk` de la [última release](https://github.com/juanma-pacheco/mapasenal/releases/latest)
+   en el móvil y ábrelo.
 2. Android pedirá permiso para "instalar apps desconocidas" desde la app con la que lo abras
    (Archivos, Chrome...). Acéptalo para esa app.
 3. Si te lo pide al abrirla, instala o actualiza **Servicios de Google Play para RA** desde Play Store.
@@ -75,6 +76,11 @@ y con la profundidad por cámara (Depth API).
 Android Studio (abrir la carpeta) o, con el SDK instalado:
 
     ./gradlew assembleRelease
+
+GitHub Actions compila el APK en cada push (se descarga desde los artifacts de la ejecución). Al
+subir una etiqueta `v*` publica además una release con el APK. La clave de firma sale de los
+secretos del repo `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` y `KEY_PASSWORD`; sin ellos
+se firma con la clave de depuración.
 
 Prueba del procesado en el ordenador:
 

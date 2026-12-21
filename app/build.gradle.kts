@@ -14,11 +14,25 @@ android {
         versionName = "1.0"
     }
 
+    // Release signing key: read from environment variables (GitHub Actions secrets).
+    // Without them, the release build is signed with the debug key so it can still be installed.
+    val releaseKeystore = System.getenv("MAPASENAL_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("MAPASENAL_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MAPASENAL_KEY_ALIAS")
+                keyPassword = System.getenv("MAPASENAL_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Firmado con la clave de depuración para poder instalarlo directamente.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

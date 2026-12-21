@@ -16,7 +16,8 @@ camera-based depth (Depth API).
 
 ## Install
 
-1. Build the APK (see [Building](#building)) and copy it to your phone, then open it.
+1. Download `MapaSenal.apk` from the [latest release](https://github.com/juanma-pacheco/mapasenal/releases/latest)
+   (or build it, see [Building](#building)) and open it on your phone.
 2. Android asks for permission to "install unknown apps" from whichever app you open it with
    (Files, Chrome…). Allow it for that app.
 3. If prompted when you open the app, install or update **Google Play Services for AR** from the
@@ -88,7 +89,10 @@ Open the folder in Android Studio, or, with the Android SDK installed:
 
     ./gradlew assembleRelease
 
-The release build is signed with the debug key so it can be installed directly.
+GitHub Actions builds the APK on every push (download it from the run's artifacts). Pushing a
+`v*` tag also publishes a release with the APK attached. The release key comes from the
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` repository secrets;
+without them the APK is signed with the debug key.
 
 To test the processing on your computer:
 
