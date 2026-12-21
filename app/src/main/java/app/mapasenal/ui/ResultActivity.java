@@ -5,12 +5,18 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
@@ -38,6 +44,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import app.mapasenal.capture.SessionStore;
+import app.mapasenal.core.Format;
 import app.mapasenal.core.MapBuilder;
 import app.mapasenal.core.MapReport;
 import app.mapasenal.core.MapResult;
@@ -66,7 +73,7 @@ public class ResultActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         dir = new File(getIntent().getStringExtra(EXTRA_DIR));
-        setTitle("Medición " + dir.getName().replace('_', ' '));
+        setTitle("Medición " + Format.sessionLabel(dir.getName()));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -174,13 +181,32 @@ public class ResultActivity extends Activity {
     private String deviceSummary() {
         JSONObject m = data.meta;
         if (m == null) return "";
-        return String.format(Locale.ROOT, "\nMóvil: %s (Android %s), operador %s, profundidad %s, duración %d s\n",
+        return Format.of("\nMóvil: %s (Android %s), operador %s, profundidad %s, duración %d s\n",
                 m.optString("device"), m.optString("android"), m.optString("operator"),
                 m.optBoolean("depth") ? "sí" : "no", m.optLong("durationS"));
     }
 
+    /** Títulos de sección en negrita y el porcentaje de medidas malas en ámbar o rojo. */
+    private static CharSequence styled(String text) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(text);
+        int start = 0;
+        for (String line : text.split("\n", -1)) {
+            if (MapReport.isHeading(line)) {
+                sb.setSpan(new StyleSpan(Typeface.BOLD), start, start + line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            int[] bad = MapReport.badShare(line);
+            if (bad != null && bad[2] > 0) {
+                int color = bad[2] >= 25 ? Color.rgb(200, 40, 30) : Color.rgb(205, 120, 0);
+                sb.setSpan(new ForegroundColorSpan(color), start + bad[0], start + bad[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sb.setSpan(new StyleSpan(Typeface.BOLD), start + bad[0], start + bad[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            start += line.length() + 1;
+        }
+        return sb;
+    }
+
     private void showResult(String text) {
-        summary.setText(text);
+        summary.setText(styled(text));
         metrics.clear();
         List<String> labels = new ArrayList<>();
         for (Metric m : Metric.values()) {

@@ -1,7 +1,5 @@
 package app.mapasenal.core;
 
-import java.util.Locale;
-
 /** Objeto (mueble, electrodoméstico...) detectado como bloque con caja orientada. */
 public final class DetectedObject {
     public int id;
@@ -28,8 +26,8 @@ public final class DetectedObject {
     }
 
     public String describe() {
-        return String.format(Locale.ROOT, "%d: %.2f × %.2f m, alto %.2f m%s",
+        return Format.of("%d: %.2f × %.2f m, alto %.2f m%s",
                 id, length, width, height,
-                isElevated() ? String.format(Locale.ROOT, ", superficie a %.2f m con hueco debajo (mesa/estante)", bottom) : "");
+                isElevated() ? Format.of(", superficie a %.2f m con hueco debajo (mesa/estante)", bottom) : "");
     }
 }

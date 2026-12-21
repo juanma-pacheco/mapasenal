@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.os.Bundle;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -22,7 +23,9 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import app.mapasenal.R;
 import app.mapasenal.capture.SessionStore;
+import app.mapasenal.core.Format;
 
 /** Pantalla de inicio: nueva medición y lista de mediciones guardadas. */
 public class MainActivity extends Activity {
@@ -42,11 +45,7 @@ public class MainActivity extends Activity {
 
         TextView intro = new TextView(this);
         intro.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        intro.setText("Recorre la casa con el móvil delante, a la altura del pecho. "
-                + "La cámara calcula la forma de las habitaciones y los muebles mientras "
-                + "se registra la señal Wi-Fi y móvil. Al terminar verás el plano con el mapa de calor.\n\n"
-                + "Consejos: buena luz, camina despacio, apunta a paredes, suelo y muebles, "
-                + "e inclina el móvil arriba y abajo de vez en cuando. No salgas de la app durante la medición.");
+        intro.setText(R.string.main_intro);
         root.addView(intro);
 
         status = new TextView(this);
@@ -54,14 +53,15 @@ public class MainActivity extends Activity {
         status.setPadding(0, dp(10), 0, dp(10));
         root.addView(status);
 
-        Button start = new Button(this);
-        start.setText("Nueva medición");
+        // Botón relleno con el color de la app (colorAccent) y texto blanco.
+        Button start = new Button(this, null, android.R.attr.buttonStyle, android.R.style.Widget_Material_Button_Colored);
+        start.setText(R.string.main_new_measurement);
         start.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         start.setOnClickListener(v -> startCapture());
         root.addView(start);
 
         TextView h = new TextView(this);
-        h.setText("Mediciones guardadas (mantén pulsado para borrar):");
+        h.setText(R.string.main_saved_header);
         h.setPadding(0, dp(16), 0, dp(4));
         root.addView(h);
 
@@ -74,16 +74,25 @@ public class MainActivity extends Activity {
         list.setOnItemLongClickListener((p, v, pos, id) -> {
             File d = sessions[pos];
             new AlertDialog.Builder(this)
-                    .setMessage("¿Borrar la medición " + d.getName() + "?")
-                    .setPositiveButton("Borrar", (dlg, w) -> {
+                    .setMessage(getString(R.string.main_delete_question, Format.sessionLabel(d.getName())))
+                    .setPositiveButton(R.string.main_delete, (dlg, w) -> {
                         SessionStore.delete(d);
                         refresh();
                     })
-                    .setNegativeButton("Cancelar", null)
+                    .setNegativeButton(R.string.main_cancel, null)
                     .show();
             return true;
         });
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        TextView empty = new TextView(this);
+        empty.setText(R.string.main_no_measurements);
+        empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(pad, dp(32), pad, pad);
+        empty.setAlpha(0.6f);
+        root.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        list.setEmptyView(empty);
         setContentView(root);
     }
 
@@ -100,7 +109,7 @@ public class MainActivity extends Activity {
     private void refresh() {
         sessions = SessionStore.list(this);
         List<String> names = new ArrayList<>();
-        for (File f : sessions) names.add(f.getName().replace('_', ' '));
+        for (File f : sessions) names.add(Format.sessionLabel(f.getName()));
         list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
 
         StringBuilder sb = new StringBuilder();

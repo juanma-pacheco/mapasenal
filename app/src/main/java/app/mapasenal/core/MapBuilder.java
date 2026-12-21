@@ -38,6 +38,8 @@ public final class MapBuilder {
         public float pathMargin = 5.5f;
         public float maxMapSize = 60f;
         public float defaultRoomHeight = 2.5f;
+        /** Grupos de celdas de objeto o suelo más pequeños que esto son ruido de la profundidad. */
+        public int minSpeckCells = 6;
     }
 
     public interface Progress {
@@ -249,6 +251,9 @@ public final class MapBuilder {
                 }
             }
         }
+        // Motas sueltas = ruido (demasiado pequeñas para ser un objeto, ver extractObjects)
+        removeSpecks(type, W, H, MapResult.OBJECT, p.minSpeckCells);
+        removeSpecks(type, W, H, MapResult.FREE, p.minSpeckCells);
         r.type = type;
         r.outside = outsideMask(type, W, H);
 
@@ -557,6 +562,38 @@ public final class MapBuilder {
             if (Math.abs(xs[i] * c + ys[i] * s - rho) <= tol) out[n++] = i;
         }
         return n;
+    }
+
+    /** Pasa a desconocidos los grupos conectados (8 vecinos) de celdas kind con menos de minCells. */
+    static void removeSpecks(byte[] type, int W, int H, byte kind, int minCells) {
+        if (minCells <= 1) return;
+        int N = W * H;
+        boolean[] seen = new boolean[N];
+        int[] queue = new int[N];
+        for (int seed = 0; seed < N; seed++) {
+            if (type[seed] != kind || seen[seed]) continue;
+            int qh = 0, qt = 0;
+            queue[qt++] = seed;
+            seen[seed] = true;
+            while (qh < qt) {
+                int u = queue[qh++];
+                int ux = u % W, uz = u / W;
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int xx = ux + dx, zz = uz + dz;
+                        if (xx < 0 || zz < 0 || xx >= W || zz >= H) continue;
+                        int v = zz * W + xx;
+                        if (type[v] == kind && !seen[v]) {
+                            seen[v] = true;
+                            queue[qt++] = v;
+                        }
+                    }
+                }
+            }
+            if (qt < minCells) {
+                for (int j = 0; j < qt; j++) type[queue[j]] = MapResult.UNKNOWN;
+            }
+        }
     }
 
     // ---------------------------------- Objetos ----------------------------------------

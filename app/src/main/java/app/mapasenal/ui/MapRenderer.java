@@ -7,6 +7,7 @@ import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 
@@ -26,10 +27,14 @@ public final class MapRenderer {
     }
 
     public static Bitmap render(MapResult r, Metric m) {
-        float spanM = Math.max(r.width, r.height) * r.cell;
+        // Sólo la zona con contenido: el resto de la rejilla está vacío.
+        int[] crop = MapRaster.contentBounds(r, m);
+        int cw = crop[2] - crop[0], ch = crop[3] - crop[1];
+        float offX = r.originX + crop[0] * r.cell, offZ = r.originZ + crop[1] * r.cell;
+        float spanM = Math.max(cw, ch) * r.cell;
         float ppm = Math.max(25f, Math.min(100f, 2600f / Math.max(1f, spanM)));
-        int mw = Math.max(1, Math.round(r.width * r.cell * ppm));
-        int mh = Math.max(1, Math.round(r.height * r.cell * ppm));
+        int mw = Math.max(1, Math.round(cw * r.cell * ppm));
+        int mh = Math.max(1, Math.round(ch * r.cell * ppm));
         int margin = 50, legendH = 190;
         Bitmap out = Bitmap.createBitmap(Math.max(mw + 2 * margin, 700), mh + 2 * margin + legendH, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
@@ -38,17 +43,18 @@ public final class MapRenderer {
         c.save();
         c.translate(margin, margin);
         RectF dst = new RectF(0, 0, mw, mh);
+        Rect src = new Rect(crop[0], crop[1], crop[2], crop[3]);
 
         Bitmap base = Bitmap.createBitmap(MapRaster.base(r), r.width, r.height, Bitmap.Config.ARGB_8888);
         Paint nearest = new Paint();
         nearest.setFilterBitmap(false);
-        c.drawBitmap(base, null, dst, nearest);
+        c.drawBitmap(base, src, dst, nearest);
         base.recycle();
 
         if (m != null) {
             Bitmap heat = Bitmap.createBitmap(MapRaster.heat(r, m, 205), r.width, r.height, Bitmap.Config.ARGB_8888);
             Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
-            c.drawBitmap(heat, null, dst, smooth);
+            c.drawBitmap(heat, src, dst, smooth);
             heat.recycle();
         }
 
@@ -60,7 +66,7 @@ public final class MapRenderer {
         Path path = new Path();
         int np = r.pathXZ.length / 2;
         for (int i = 0; i < np; i++) {
-            float x = (r.pathXZ[i * 2] - r.originX) * ppm, y = (r.pathXZ[i * 2 + 1] - r.originZ) * ppm;
+            float x = (r.pathXZ[i * 2] - offX) * ppm, y = (r.pathXZ[i * 2 + 1] - offZ) * ppm;
             if (i == 0) path.moveTo(x, y);
             else path.lineTo(x, y);
         }
@@ -68,7 +74,7 @@ public final class MapRenderer {
         if (np > 0) {
             Paint start = new Paint(Paint.ANTI_ALIAS_FLAG);
             start.setColor(Color.rgb(30, 90, 200));
-            c.drawCircle((r.pathXZ[0] - r.originX) * ppm, (r.pathXZ[1] - r.originZ) * ppm, 9f, start);
+            c.drawCircle((r.pathXZ[0] - offX) * ppm, (r.pathXZ[1] - offZ) * ppm, 9f, start);
         }
 
         // Puntos de medida
@@ -81,7 +87,7 @@ public final class MapRenderer {
             for (Sample s : r.samples) {
                 float v = s.get(m);
                 if (Float.isNaN(v)) continue;
-                float x = (s.x - r.originX) * ppm, y = (s.z - r.originZ) * ppm;
+                float x = (s.x - offX) * ppm, y = (s.z - offZ) * ppm;
                 dot.setColor(Colormap.argb(m, v, 255));
                 c.drawCircle(x, y, 5f, dot);
                 c.drawCircle(x, y, 5f, ring);
@@ -95,8 +101,8 @@ public final class MapRenderer {
         wall.setStrokeWidth(Math.max(5f, 0.09f * ppm));
         wall.setColor(Color.rgb(20, 20, 20));
         for (WallSegment w : r.walls) {
-            c.drawLine((w.x1 - r.originX) * ppm, (w.z1 - r.originZ) * ppm,
-                    (w.x2 - r.originX) * ppm, (w.z2 - r.originZ) * ppm, wall);
+            c.drawLine((w.x1 - offX) * ppm, (w.z1 - offZ) * ppm,
+                    (w.x2 - offX) * ppm, (w.z2 - offZ) * ppm, wall);
         }
 
         // Objetos
@@ -114,7 +120,7 @@ public final class MapRenderer {
         label.setFakeBoldText(true);
         label.setTextAlign(Paint.Align.CENTER);
         for (DetectedObject o : r.objects) {
-            float x = (o.cx - r.originX) * ppm, y = (o.cz - r.originZ) * ppm;
+            float x = (o.cx - offX) * ppm, y = (o.cz - offZ) * ppm;
             c.save();
             c.translate(x, y);
             c.rotate((float) Math.toDegrees(o.angle));

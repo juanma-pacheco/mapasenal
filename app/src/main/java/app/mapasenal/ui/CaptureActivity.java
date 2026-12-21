@@ -40,18 +40,19 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
+import app.mapasenal.R;
 import app.mapasenal.ar.BackgroundRenderer;
 import app.mapasenal.ar.DisplayRotationHelper;
 import app.mapasenal.capture.DepthCollector;
 import app.mapasenal.capture.SessionStore;
 import app.mapasenal.capture.SignalSampler;
+import app.mapasenal.core.Format;
 import app.mapasenal.core.VoxelCloud;
 
 /** Pantalla de medición: cámara AR, captura de profundidad y registro de señal. */
@@ -120,11 +121,11 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         root.addView(miniMap, mlp);
 
         stopButton = new Button(this);
-        stopButton.setText("Terminar y procesar");
+        stopButton.setText(R.string.capture_finish);
         stopButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         stopButton.setOnClickListener(v -> {
             stopButton.setEnabled(false);
-            stopButton.setText("Guardando…");
+            stopButton.setText(R.string.capture_saving);
             stopRequested = true;
         });
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -357,9 +358,9 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         StringBuilder sb = new StringBuilder();
         long secs = (SystemClock.elapsedRealtime() - startTime) / 1000;
         if (!trackingMessage.isEmpty()) sb.append("⚠ ").append(trackingMessage).append('\n');
-        sb.append(String.format(Locale.ROOT, "Tiempo %d:%02d · Recorrido %.1f m · Medidas %d%n",
+        sb.append(Format.of("Tiempo %d:%02d · Recorrido %.1f m · Medidas %d%n",
                 secs / 60, secs % 60, pathDistance, sampler.count()));
-        sb.append(String.format(Locale.ROOT, "Puntos 3D: %d %s%n", cloud.size(),
+        sb.append(Format.of("Puntos 3D: %d %s%n", cloud.size(),
                 depthSupported ? "(profundidad activa)" : "(sin profundidad)"));
         sb.append("Wi-Fi: ").append(fmt(sampler.lastWifi, "dBm"))
                 .append("   4G: ").append(fmt(sampler.lastLteRsrp, "dBm"))
@@ -375,7 +376,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
     }
 
     private static String fmt(float v, String unit) {
-        return Float.isNaN(v) ? "—" : String.format(Locale.ROOT, "%.0f %s", v, unit);
+        return Float.isNaN(v) ? "—" : Format.of("%.0f %s", v, unit);
     }
 
     private void finishCapture(float floorHint) {

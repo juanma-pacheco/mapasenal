@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mapa de señal</string>
+
+    <string name="main_intro">Recorre la casa con el móvil delante, a la altura del pecho. La cámara calcula la forma de las habitaciones y los muebles mientras se registra la señal Wi-Fi y móvil. Al terminar verás el plano con el mapa de calor.\n\nConsejos: buena luz, camina despacio, apunta a paredes, suelo y muebles, e inclina el móvil arriba y abajo de vez en cuando. No salgas de la app durante la medición.</string>
+    <string name="main_new_measurement">Nueva medición</string>
+    <string name="main_saved_header">Mediciones guardadas (mantén pulsado para borrar):</string>
+    <string name="main_no_measurements">Aún no hay mediciones. Pulsa «Nueva medición» para empezar.</string>
+    <string name="main_delete_question">¿Borrar la medición del %1$s?</string>
+    <string name="main_delete">Borrar</string>
+    <string name="main_cancel">Cancelar</string>
+
+    <string name="capture_finish">Terminar y procesar</string>
+    <string name="capture_saving">Guardando…</string>
 </resources>

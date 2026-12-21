@@ -98,7 +98,10 @@ public class SyntheticTest {
     static void render(MapResult r, Metric m, String file) throws Exception {
         float ppm = 60f;
         int margin = 30, legend = 90;
-        int mw = Math.round(r.width * r.cell * ppm), mh = Math.round(r.height * r.cell * ppm);
+        int[] crop = MapRaster.contentBounds(r, m);
+        int cw = crop[2] - crop[0], ch = crop[3] - crop[1];
+        float offX = r.originX + crop[0] * r.cell, offZ = r.originZ + crop[1] * r.cell;
+        int mw = Math.round(cw * r.cell * ppm), mh = Math.round(ch * r.cell * ppm);
         BufferedImage img = new BufferedImage(mw + 2 * margin, mh + 2 * margin + legend, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -108,20 +111,20 @@ public class SyntheticTest {
         BufferedImage base = new BufferedImage(r.width, r.height, BufferedImage.TYPE_INT_ARGB);
         base.setRGB(0, 0, r.width, r.height, MapRaster.base(r), 0, r.width);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g.drawImage(base, 0, 0, mw, mh, null);
+        g.drawImage(base, 0, 0, mw, mh, crop[0], crop[1], crop[2], crop[3], null);
         BufferedImage heat = new BufferedImage(r.width, r.height, BufferedImage.TYPE_INT_ARGB);
         heat.setRGB(0, 0, r.width, r.height, MapRaster.heat(r, m, 200), 0, r.width);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.drawImage(heat, 0, 0, mw, mh, null);
+        g.drawImage(heat, 0, 0, mw, mh, crop[0], crop[1], crop[2], crop[3], null);
         g.setColor(Color.BLACK);
         g.setStroke(new BasicStroke(Math.max(3f, 0.08f * ppm), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         for (WallSegment w : r.walls)
-            g.draw(new Line2D.Float((w.x1 - r.originX) * ppm, (w.z1 - r.originZ) * ppm, (w.x2 - r.originX) * ppm, (w.z2 - r.originZ) * ppm));
+            g.draw(new Line2D.Float((w.x1 - offX) * ppm, (w.z1 - offZ) * ppm, (w.x2 - offX) * ppm, (w.z2 - offZ) * ppm));
         g.setStroke(new BasicStroke(2f));
         g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
         for (DetectedObject o : r.objects) {
             AffineTransform old = g.getTransform();
-            g.translate((o.cx - r.originX) * ppm, (o.cz - r.originZ) * ppm);
+            g.translate((o.cx - offX) * ppm, (o.cz - offZ) * ppm);
             g.rotate(o.angle);
             Rectangle2D.Float rect = new Rectangle2D.Float(-o.length / 2 * ppm, -o.width / 2 * ppm, o.length * ppm, o.width * ppm);
             g.setColor(new Color(40, 70, 160, 60));
@@ -129,11 +132,11 @@ public class SyntheticTest {
             g.setColor(new Color(40, 70, 160));
             g.draw(rect);
             g.setTransform(old);
-            g.drawString(String.valueOf(o.id), (o.cx - r.originX) * ppm - 4, (o.cz - r.originZ) * ppm + 5);
+            g.drawString(String.valueOf(o.id), (o.cx - offX) * ppm - 4, (o.cz - offZ) * ppm + 5);
         }
         Path2D.Float p = new Path2D.Float();
         for (int i = 0; i < r.pathXZ.length / 2; i++) {
-            float x = (r.pathXZ[i * 2] - r.originX) * ppm, y = (r.pathXZ[i * 2 + 1] - r.originZ) * ppm;
+            float x = (r.pathXZ[i * 2] - offX) * ppm, y = (r.pathXZ[i * 2 + 1] - offZ) * ppm;
             if (i == 0) p.moveTo(x, y);
             else p.lineTo(x, y);
         }
