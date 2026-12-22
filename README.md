@@ -98,7 +98,10 @@ camera-based depth (Depth API).
 - `capture/SignalSampler`: reads Wi-Fi and mobile network every 0.5 s and ties each reading to the
   current AR position.
 - `core/MapBuilder` (plain Java, no Android dependencies):
-  1. finds floor and ceiling from a height histogram, and measures how thick the floor comes out
+  1. finds floor and ceiling from a height histogram; if the floor is not at the same height
+     everywhere (steps, a lower patio, vertical drift) it measures it in 1 m zones, starting from
+     the height the phone was carried at there, and refers every point to the floor under it;
+     it also measures how thick the floor comes out
      (camera depth gives a floor several centimetres thick) so that noise is not taken for furniture;
   2. on a 10 cm grid, marks a cell as wall if it is occupied almost up to the ceiling, or as an
      object if it sits on the floor and is seen at least half as often as the floor under it;
@@ -111,7 +114,7 @@ camera-based depth (Depth API).
   5. builds the heatmap by inverse-distance weighting, with a distance that penalises crossing
      walls, clipped to the inside of the home.
 - `app/src/test`: JUnit tests. They run the processing on a simulated house (`SyntheticHouse`) and on
-  four real recordings (anonymised: no cell or Wi-Fi identifiers, no device, operator or dates).
+  five real recordings (anonymised: no cell or Wi-Fi identifiers, no device, operator or dates).
 - `tools/SyntheticTest.java`: runs the simulated house and draws the maps as PNG.
 
 ## Building

@@ -36,6 +36,11 @@ public class RealHomeSessionTest {
     }
 
     @Test
+    public void flatFloorUsesASingleLevel() {
+        assertEquals(0, map.floorLevels, 1e-6);
+    }
+
+    @Test
     public void floorBandMatchesTheMeasuredNoise() {
         assertTrue("grosor del suelo " + map.floorTop, map.floorTop > 0.10f && map.floorTop < 0.18f);
     }

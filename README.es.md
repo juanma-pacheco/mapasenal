@@ -90,7 +90,10 @@ y con la profundidad por cámara (Depth API).
   seguimiento y planos detectados.
 - `capture/SignalSampler`: cada 0,5 s lee Wi-Fi y red móvil y lo asocia a la posición AR.
 - `core/MapBuilder` (Java puro, sin Android):
-  1. suelo y techo por histograma de alturas, midiendo el grosor con el que sale el suelo (la
+  1. suelo y techo por histograma de alturas; si el suelo no está a la misma altura en todas
+     partes (escalones, un patio más bajo, deriva vertical) se mide por zonas de 1 m, partiendo
+     de la altura a la que se llevaba el móvil por ahí, y cada punto se refiere al suelo que tiene
+     debajo; además se mide el grosor con el que sale el suelo (la
      profundidad de la cámara da un suelo de varios centímetros) para no tomar ruido por muebles;
   2. rejilla de 10 cm: pared si ocupa casi hasta el techo, objeto si está sobre el suelo y se ve
      al menos la mitad de veces que el suelo de debajo;
@@ -102,7 +105,7 @@ y con la profundidad por cámara (Depth API).
   5. mapa de calor por distancia inversa con una distancia que penaliza cruzar paredes,
      recortado al interior de la vivienda.
 - `app/src/test`: tests JUnit. Ejecutan el procesado sobre una casa simulada (`SyntheticHouse`) y
-  sobre cuatro mediciones reales (anonimizadas: sin identificadores de celda ni de Wi-Fi, sin móvil,
+  sobre cinco mediciones reales (anonimizadas: sin identificadores de celda ni de Wi-Fi, sin móvil,
   operador ni fechas).
 - `tools/SyntheticTest.java`: ejecuta la casa simulada y pinta los mapas en PNG.
 

@@ -35,6 +35,8 @@ public final class MapResult {
     public float floorY, ceilingY;
     /** Altura sobre floorY hasta la que se considera suelo (ruido de la profundidad). */
     public float floorTop = 0.06f;
+    /** Diferencia de altura entre las zonas de suelo (0 si se usó un suelo único). */
+    public float floorLevels;
     public boolean ceilingMeasured;
     public float mappedArea, pathLength, wallLength;
     /** Orientación dominante de las paredes (normal, radianes, en coordenadas de rejilla) o NaN. */

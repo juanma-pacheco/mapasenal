@@ -42,6 +42,10 @@ public final class MapBuilder {
         public int minSpeckCells = 6;
         /** Una celda es objeto si lo de encima se ha visto al menos esta fracción de las veces que el suelo. */
         public float objectFloorRatio = 0.5f;
+        /** Lado de las zonas en las que se mide la altura del suelo. */
+        public float floorTile = 1.0f;
+        /** Diferencia de altura entre zonas a partir de la cual se usa un suelo por zonas. */
+        public float floorLevelsMin = 0.15f;
     }
 
     public interface Progress {
@@ -98,13 +102,23 @@ public final class MapBuilder {
 
         // ---------- 2. Suelo y techo ----------
         report(prog, "Buscando suelo y techo");
-        float floorHist = findPeak(vy, n, camMed - 2.4f, camMed - 0.2f, vs, 0.35f, 30, false);
-        boolean hintOk = !Float.isNaN(floorHint) && floorHint > camMed - 2.4f && floorHint < camMed - 0.2f;
+        // Si el suelo no está a la misma altura en toda la medición (escalones, un patio más
+        // bajo, deriva vertical), se refieren los puntos al suelo de su zona y el resto del
+        // procesado ve un suelo plano.
+        LocalFloor lf = LocalFloor.estimate(vx, vy, vz, n, path, p.floorTile, vs);
         float floorY;
-        if (hintOk && !Float.isNaN(floorHist)) floorY = Math.min(floorHint, floorHist);
-        else if (hintOk) floorY = floorHint;
-        else if (!Float.isNaN(floorHist)) floorY = floorHist;
-        else floorY = camMed - 1.3f;
+        if (lf != null && lf.levelSpread() > p.floorLevelsMin) {
+            floorY = lf.reference();
+            for (int k = 0; k < n; k++) vy[k] += floorY - lf.under(vx[k], vy[k], vz[k], 0.1f);
+            r.floorLevels = lf.levelSpread();
+        } else {
+            float floorHist = findPeak(vy, n, camMed - 2.4f, camMed - 0.2f, vs, 0.35f, 30, false);
+            boolean hintOk = !Float.isNaN(floorHint) && floorHint > camMed - 2.4f && floorHint < camMed - 0.2f;
+            if (hintOk && !Float.isNaN(floorHist)) floorY = Math.min(floorHint, floorHist);
+            else if (hintOk) floorY = floorHint;
+            else if (!Float.isNaN(floorHist)) floorY = floorHist;
+            else floorY = camMed - 1.3f;
+        }
         float ceilHist = findPeak(vy, n, floorY + 1.9f, floorY + 3.6f, vs, 0.35f, 20, true);
         r.floorY = floorY;
         // Grosor del suelo: la profundidad de la cámara da un suelo de varios centímetros de
