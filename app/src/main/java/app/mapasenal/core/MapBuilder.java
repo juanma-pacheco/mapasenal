@@ -40,6 +40,8 @@ public final class MapBuilder {
         public float defaultRoomHeight = 2.5f;
         /** Grupos de celdas de objeto o suelo más pequeños que esto son ruido de la profundidad. */
         public int minSpeckCells = 6;
+        /** Una celda es objeto si lo de encima se ha visto al menos esta fracción de las veces que el suelo. */
+        public float objectFloorRatio = 0.5f;
     }
 
     public interface Progress {
@@ -68,6 +70,7 @@ public final class MapBuilder {
         report(prog, "Leyendo puntos 3D");
         final int total = cloud.size();
         final float[] vx = new float[total], vy = new float[total], vz = new float[total];
+        final int[] vc = new int[total];
         final int[] nv = {0};
         final float vs = cloud.voxel;
         final int minHits = p.minVoxelHits;
@@ -77,6 +80,7 @@ public final class MapBuilder {
                 vx[k] = (ix + 0.5f) * vs;
                 vy[k] = (iy + 0.5f) * vs;
                 vz[k] = (iz + 0.5f) * vs;
+                vc[k] = c;
             }
         });
         final int n = nv[0];
@@ -103,6 +107,10 @@ public final class MapBuilder {
         else floorY = camMed - 1.3f;
         float ceilHist = findPeak(vy, n, floorY + 1.9f, floorY + 3.6f, vs, 0.35f, 20, true);
         r.floorY = floorY;
+        // Grosor del suelo: la profundidad de la cámara da un suelo de varios centímetros de
+        // espesor. Bajo el suelo solo hay ruido, así que su mitad inferior mide ese ruido.
+        float floorTop = floorThickness(vy, vc, n, floorY, vs);
+        r.floorTop = floorTop;
         r.ceilingMeasured = !Float.isNaN(ceilHist);
         r.ceilingY = r.ceilingMeasured ? ceilHist : floorY + p.defaultRoomHeight;
         float ceilH = r.ceilingY - floorY;
@@ -186,17 +194,21 @@ public final class MapBuilder {
         Arrays.fill(minH, Float.NaN);
         Arrays.fill(maxH, Float.NaN);
         int[] cFloor = new int[N], cLow = new int[N], cMid = new int[N], cHigh = new int[N];
+        // Veces que se ha visto el suelo y lo que hay por encima (suma de impactos de los vóxeles)
+        int[] hFloor = new int[N], hAbove = new int[N];
         float hiCut = ceilH - 0.12f;
         for (int k = 0; k < n; k++) {
             float h = vy[k] - floorY;
-            if (h < -0.15f || h > hiCut) continue;
+            if (h < -Math.max(0.15f, 1.5f * floorTop) || h > hiCut) continue;
             int cx = (int) Math.floor((vx[k] - bx0) / cell);
             int cz = (int) Math.floor((vz[k] - bz0) / cell);
             if (cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
             int i = cz * W + cx;
-            if (h < 0.06f) {
+            if (h < floorTop) {
                 cFloor[i]++;
+                hFloor[i] += vc[k];
             } else {
+                hAbove[i] += vc[k];
                 if (Float.isNaN(minH[i]) || h < minH[i]) minH[i] = h;
                 if (Float.isNaN(maxH[i]) || h > maxH[i]) maxH[i] = h;
                 if (h < 0.6f) cLow[i]++;
@@ -213,7 +225,9 @@ public final class MapBuilder {
             int above = cLow[i] + cMid[i] + cHigh[i];
             if (cHigh[i] >= 2 && maxH[i] >= wallTop && maxH[i] - minH[i] >= p.wallMinExtent) {
                 type[i] = MapResult.WALL;
-            } else if (above >= 2 && maxH[i] >= 0.08f) {
+            } else if (above >= 2 && maxH[i] >= floorTop + 0.02f
+                    && hAbove[i] >= p.objectFloorRatio * hFloor[i]) {
+                // Si el suelo de la celda se ve mucho más que lo de encima, son puntos sueltos
                 type[i] = MapResult.OBJECT;
             } else if (cFloor[i] >= 1) {
                 type[i] = MapResult.FREE;
@@ -260,11 +274,14 @@ public final class MapBuilder {
         // ---------- 5. Paredes como segmentos ----------
         report(prog, "Trazando paredes");
         extractWalls(r);
+        mergeParallel(r.walls, 0.3f);
         snapCorners(r.walls, 0.45f);
+        splitAtPath(r.walls, path, 0.4f, 0.3f);
 
         // ---------- 6. Objetos ----------
         report(prog, "Midiendo objetos");
-        extractObjects(r, vx, vy, vz, n, floorY, hiCut, cFloor, vs);
+        extractObjects(r, vx, vy, vz, n, floorY, floorTop, hiCut, cFloor, vs);
+        dropObjectsOnPath(r.objects, path, 0.35f, 1.0f);
 
         // ---------- 7. Mapas de calor ----------
         report(prog, "Interpolando la señal");
@@ -334,6 +351,36 @@ public final class MapBuilder {
             s += hist[b] * c;
         }
         return (float) (s / sw);
+    }
+
+    /**
+     * Altura sobre floorY por debajo de la cual un punto cuenta como suelo: dos veces la
+     * desviación del ruido del suelo (entre 6 y 20 cm). Bajo el suelo solo hay ruido, así que
+     * se mide con los impactos que caen por debajo del centro del suelo.
+     */
+    static float floorThickness(float[] ys, int[] counts, int n, float floorY, float voxel) {
+        double sw = 0, sy = 0;
+        for (int k = 0; k < n; k++) {
+            if (Math.abs(ys[k] - floorY) <= 0.1f) {
+                sw += counts[k];
+                sy += (double) counts[k] * ys[k];
+            }
+        }
+        if (sw < 30) return 0.06f;
+        double center = sy / sw;
+        double s2 = 0, w = 0;
+        for (int k = 0; k < n; k++) {
+            double d = center - ys[k];
+            if (d > 0 && d < 0.4) {
+                s2 += counts[k] * d * d;
+                w += counts[k];
+            }
+        }
+        if (w < 30) return 0.06f;
+        // Media de d² en la mitad de una normal = sigma²; quitar lo que añade el tamaño del vóxel
+        double var = Math.max(0, s2 / w - voxel * voxel / 12.0);
+        double top = (center - floorY) + 2.0 * Math.sqrt(var);
+        return (float) Math.max(0.06, Math.min(0.20, top));
     }
 
     static float median(float[] a, int n) {
@@ -508,6 +555,100 @@ public final class MapBuilder {
         for (float[] a : s) walls.add(new WallSegment(a[0], a[1], a[2], a[3]));
     }
 
+    /**
+     * Une los tramos casi paralelos (menos de 8°) que están a menos de maxGap uno del otro y
+     * se solapan: son las dos caras de una pared gruesa o la misma pared vista con algo de
+     * error. Queda un solo tramo, en la posición media pesada por longitud.
+     */
+    static void mergeParallel(List<WallSegment> walls, float maxGap) {
+        boolean merged = true;
+        while (merged) {
+            merged = false;
+            outer:
+            for (int i = 0; i < walls.size(); i++) {
+                for (int j = i + 1; j < walls.size(); j++) {
+                    WallSegment m = mergeIfParallel(walls.get(i), walls.get(j), maxGap);
+                    if (m != null) {
+                        walls.set(i, m);
+                        walls.remove(j);
+                        merged = true;
+                        break outer;
+                    }
+                }
+            }
+        }
+    }
+
+    static WallSegment mergeIfParallel(WallSegment a, WallSegment b, float maxGap) {
+        float la = a.length(), lb = b.length();
+        if (la < 1e-6f || lb < 1e-6f) return null;
+        double ux = (a.x2 - a.x1) / la, uz = (a.z2 - a.z1) / la;
+        double vx = (b.x2 - b.x1) / lb, vz = (b.z2 - b.z1) / lb;
+        double dot = ux * vx + uz * vz;
+        if (Math.abs(dot) < Math.cos(Math.toRadians(8))) return null;
+        // Distancia de los extremos de b a la recta de a
+        double d1 = -(b.x1 - a.x1) * uz + (b.z1 - a.z1) * ux;
+        double d2 = -(b.x2 - a.x1) * uz + (b.z2 - a.z1) * ux;
+        if (Math.abs(d1) > maxGap || Math.abs(d2) > maxGap) return null;
+        // Solape a lo largo de a
+        double s1 = (b.x1 - a.x1) * ux + (b.z1 - a.z1) * uz;
+        double s2 = (b.x2 - a.x1) * ux + (b.z2 - a.z1) * uz;
+        double bLo = Math.min(s1, s2), bHi = Math.max(s1, s2);
+        if (bHi < -maxGap || bLo > la + maxGap) return null;
+        double lo = Math.min(0, bLo), hi = Math.max(la, bHi);
+        double off = 0.5 * (d1 + d2) * lb / (la + lb);
+        double ox = a.x1 - uz * off, oz = a.z1 + ux * off;
+        return new WallSegment((float) (ox + ux * lo), (float) (oz + uz * lo),
+                (float) (ox + ux * hi), (float) (oz + uz * hi));
+    }
+
+    /**
+     * Corta las paredes por donde las atraviesa el recorrido: ahí hay una puerta. Deja un hueco
+     * de halfGap a cada lado del cruce y descarta los trozos más cortos que minPiece.
+     */
+    static void splitAtPath(List<WallSegment> walls, float[] path, float halfGap, float minPiece) {
+        int np = path.length / 3;
+        if (np < 2) return;
+        List<WallSegment> out = new ArrayList<>();
+        for (WallSegment w : walls) {
+            float len = w.length();
+            if (len < 1e-6f) continue;
+            double ux = (w.x2 - w.x1) / len, uz = (w.z2 - w.z1) / len;
+            List<double[]> cuts = new ArrayList<>();
+            for (int i = 1; i < np; i++) {
+                double px = path[i * 3 - 3], pz = path[i * 3 - 1];
+                double qx = path[i * 3], qz = path[i * 3 + 2];
+                double dpx = qx - px, dpz = qz - pz;
+                double den = ux * dpz - uz * dpx;
+                if (Math.abs(den) < 1e-9) continue;
+                // w.x1 + ux*s = px + dpx*t
+                double rx = px - w.x1, rz = pz - w.z1;
+                double s = (rx * dpz - rz * dpx) / den;
+                double t = (rx * uz - rz * ux) / den;
+                if (t < 0 || t > 1 || s < -halfGap || s > len + halfGap) continue;
+                cuts.add(new double[]{s - halfGap, s + halfGap});
+            }
+            if (cuts.isEmpty()) {
+                out.add(w);
+                continue;
+            }
+            cuts.sort((x, y) -> Double.compare(x[0], y[0]));
+            double from = 0;
+            for (double[] c : cuts) {
+                if (c[0] - from >= minPiece) out.add(piece(w, ux, uz, from, c[0]));
+                from = Math.max(from, c[1]);
+            }
+            if (len - from >= minPiece) out.add(piece(w, ux, uz, from, len));
+        }
+        walls.clear();
+        walls.addAll(out);
+    }
+
+    private static WallSegment piece(WallSegment w, double ux, double uz, double a, double b) {
+        return new WallSegment((float) (w.x1 + ux * a), (float) (w.z1 + uz * a),
+                (float) (w.x1 + ux * b), (float) (w.z1 + uz * b));
+    }
+
     /** Celdas desconocidas conectadas con el borde: lo que queda fuera de la vivienda. */
     static boolean[] outsideMask(byte[] type, int W, int H) {
         boolean[] out = new boolean[W * H];
@@ -599,18 +740,55 @@ public final class MapBuilder {
     // ---------------------------------- Objetos ----------------------------------------
 
     private static void extractObjects(MapResult r, float[] vx, float[] vy, float[] vz, int n,
-                                       float floorY, float hiCut, int[] cFloor, float voxel) {
+                                       float floorY, float floorTop, float hiCut, int[] cFloor, float voxel) {
         final int W = r.width, H = r.height, N = W * H;
         final float cell = r.cell;
 
-        // 1) Grupos de celdas "objeto" conectadas (8 vecinos)
+        // 1) Grupos de celdas "objeto" (8 vecinos). Los grupos grandes suelen ser varios
+        //    muebles unidos por puentes de una celda: en ellos se erosiona (celda con sus 4
+        //    vecinas de objeto) para cortar los puentes, y luego cada núcleo recupera su borde
+        //    hasta 2 celdas. Los grupos pequeños se quedan como están.
+        int[] first = new int[N];
+        Arrays.fill(first, -1);
+        int[] fq = new int[N];
+        int bigCells = Math.round(2.0f / (cell * cell));
+        boolean[] core = new boolean[N];
+        for (int seed = 0; seed < N; seed++) {
+            if (r.type[seed] != MapResult.OBJECT || first[seed] >= 0) continue;
+            int qh0 = 0, qt0 = 0;
+            fq[qt0++] = seed;
+            first[seed] = seed;
+            while (qh0 < qt0) {
+                int u = fq[qh0++];
+                int ux = u % W, uz = u / W;
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int xx = ux + dx, zz = uz + dz;
+                        if (xx < 0 || zz < 0 || xx >= W || zz >= H) continue;
+                        int v = zz * W + xx;
+                        if (r.type[v] == MapResult.OBJECT && first[v] < 0) {
+                            first[v] = seed;
+                            fq[qt0++] = v;
+                        }
+                    }
+                }
+            }
+            boolean big = qt0 > bigCells;
+            for (int j = 0; j < qt0; j++) {
+                int i = fq[j];
+                int x = i % W, z = i / W;
+                core[i] = !big || (x > 0 && z > 0 && x < W - 1 && z < H - 1
+                        && r.type[i - 1] == MapResult.OBJECT && r.type[i + 1] == MapResult.OBJECT
+                        && r.type[i - W] == MapResult.OBJECT && r.type[i + W] == MapResult.OBJECT);
+            }
+        }
         int[] label = new int[N];
         Arrays.fill(label, -1);
         int[] queue = new int[N];
-        List<int[]> comps = new ArrayList<>();
+        List<int[]> cores = new ArrayList<>();
         for (int seed = 0; seed < N; seed++) {
-            if (r.type[seed] != MapResult.OBJECT || label[seed] >= 0) continue;
-            int id = comps.size();
+            if (!core[seed] || label[seed] >= 0) continue;
+            int id = cores.size();
             int qh = 0, qt = 0;
             queue[qt++] = seed;
             label[seed] = id;
@@ -622,15 +800,43 @@ public final class MapBuilder {
                         int xx = ux + dx, zz = uz + dz;
                         if (xx < 0 || zz < 0 || xx >= W || zz >= H) continue;
                         int v = zz * W + xx;
-                        if (r.type[v] == MapResult.OBJECT && label[v] < 0) {
+                        if (core[v] && label[v] < 0) {
                             label[v] = id;
                             queue[qt++] = v;
                         }
                     }
                 }
             }
-            comps.add(Arrays.copyOf(queue, qt));
+            cores.add(Arrays.copyOf(queue, qt));
         }
+        // Recuperar el borde: crecer por celdas de objeto, por capas, hasta 2 celdas
+        int qt = 0;
+        for (int i = 0; i < N; i++) if (label[i] >= 0) queue[qt++] = i;
+        int qh = 0;
+        for (int ring = 0; ring < 2; ring++) {
+            int end = qt;
+            while (qh < end) {
+                int u = queue[qh++];
+                int ux = u % W, uz = u / W;
+                for (int dz = -1; dz <= 1; dz++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int xx = ux + dx, zz = uz + dz;
+                        if (xx < 0 || zz < 0 || xx >= W || zz >= H) continue;
+                        int v = zz * W + xx;
+                        if (r.type[v] == MapResult.OBJECT && label[v] < 0) {
+                            label[v] = label[u];
+                            queue[qt++] = v;
+                        }
+                    }
+                }
+            }
+        }
+        int[] csize = new int[cores.size()];
+        for (int i = 0; i < N; i++) if (label[i] >= 0) csize[label[i]]++;
+        List<int[]> comps = new ArrayList<>();
+        int[] cfill = new int[cores.size()];
+        for (int c = 0; c < cores.size(); c++) comps.add(new int[csize[c]]);
+        for (int i = 0; i < N; i++) if (label[i] >= 0) comps.get(label[i])[cfill[label[i]]++] = i;
         int nComp = comps.size();
         if (nComp == 0) return;
 
@@ -641,7 +847,7 @@ public final class MapBuilder {
         for (int k = 0; k < n; k++) {
             pcomp[k] = -1;
             float h = vy[k] - floorY;
-            if (h < 0.06f || h > hiCut) continue;
+            if (h < floorTop || h > hiCut) continue;
             int cx = (int) Math.floor((vx[k] - r.originX) / cell);
             int cz = (int) Math.floor((vz[k] - r.originZ) / cell);
             if (cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
@@ -731,6 +937,8 @@ public final class MapBuilder {
             o.bottom = elevated ? median(elevMins, ne) : Math.max(0f, minAll);
             o.area = cells.length * cell * cell;
             if (o.area < 0.06f || o.width < 0.12f || o.height < 0.10f) continue;
+            // Un grupo que no llena su rectángulo es una mezcla de cosas: no se dibuja como caja
+            if (o.area < 0.45f * o.length * o.width && o.area > 0.25f) continue;
             found.add(o);
         }
         found.sort((a, b) -> Float.compare(b.area, a.area));
@@ -739,6 +947,41 @@ public final class MapBuilder {
             if (id > 60) break;
             o.id = id++;
             r.objects.add(o);
+        }
+    }
+
+    /**
+     * Quita las cajas por cuyo interior (a más de margin de los bordes) pasa al menos minLen
+     * metros de recorrido: por ahí ha caminado la persona, así que no es un solo mueble sino
+     * varios unidos. Se renumeran las que quedan.
+     */
+    static void dropObjectsOnPath(List<DetectedObject> objects, float[] path, float margin, float minLen) {
+        int np = path.length / 3;
+        if (np < 2 || objects.isEmpty()) return;
+        List<DetectedObject> keep = new ArrayList<>();
+        for (DetectedObject o : objects) {
+            double hl = o.length / 2.0 - margin, hw = o.width / 2.0 - margin;
+            if (hl <= 0 || hw <= 0) {
+                keep.add(o);
+                continue;
+            }
+            double ca = Math.cos(o.angle), sa = Math.sin(o.angle);
+            double inside = 0;
+            for (int i = 1; i < np; i++) {
+                double mx = 0.5 * (path[i * 3] + path[i * 3 - 3]) - o.cx;
+                double mz = 0.5 * (path[i * 3 + 2] + path[i * 3 - 1]) - o.cz;
+                double u = mx * ca + mz * sa, v = -mx * sa + mz * ca;
+                if (Math.abs(u) < hl && Math.abs(v) < hw) {
+                    inside += Math.hypot(path[i * 3] - path[i * 3 - 3], path[i * 3 + 2] - path[i * 3 - 1]);
+                }
+            }
+            if (inside < minLen) keep.add(o);
+        }
+        objects.clear();
+        int id = 1;
+        for (DetectedObject o : keep) {
+            o.id = id++;
+            objects.add(o);
         }
     }
 
