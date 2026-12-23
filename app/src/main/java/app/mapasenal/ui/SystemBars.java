@@ -1,7 +1,9 @@
 package app.mapasenal.ui;
 
+import android.content.Context;
 import android.graphics.Insets;
 import android.os.Build;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.WindowInsets;
 
@@ -27,9 +29,22 @@ final class SystemBars {
         root.requestApplyInsets();
     }
 
-    /** Añade a un panel con barra de título el hueco de la barra de navegación (abajo y a los lados). */
-    static void padBelowContent(View root) {
+    /**
+     * Aparta el contenido de una pantalla con barra de título de las barras del sistema. De borde a
+     * borde, el contenido empieza en lo alto de la pantalla, debajo de la barra de estado y también
+     * de la barra de título (la de la plataforma no lo desplaza): arriba hace falta el hueco de las
+     * dos, y abajo y a los lados el de la barra de navegación.
+     */
+    static void padBelowTitleBar(View root) {
         int l = root.getPaddingLeft(), t = root.getPaddingTop(), r = root.getPaddingRight(), b = root.getPaddingBottom();
-        observe(root, bars -> root.setPadding(l + bars.left, t, r + bars.right, b + bars.bottom));
+        int titleBar = actionBarHeight(root.getContext());
+        observe(root, bars -> root.setPadding(l + bars.left, t + bars.top + titleBar, r + bars.right, b + bars.bottom));
+    }
+
+    /** Alto de la barra de título del tema (?android:attr/actionBarSize). */
+    private static int actionBarHeight(Context c) {
+        TypedValue tv = new TypedValue();
+        if (!c.getTheme().resolveAttribute(android.R.attr.actionBarSize, tv, true)) return 0;
+        return TypedValue.complexToDimensionPixelSize(tv.data, c.getResources().getDisplayMetrics());
     }
 }

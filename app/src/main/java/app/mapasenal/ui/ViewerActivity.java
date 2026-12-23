@@ -36,7 +36,7 @@ public class ViewerActivity extends BaseActivity {
         ws.setAllowContentAccess(false);
         ws.setBlockNetworkLoads(true);
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        SystemBars.padBelowContent(root);
+        SystemBars.padBelowTitleBar(root);
         setContentView(root);
         String lang = getIntent().getStringExtra(EXTRA_LANG);
         web.loadUrl(Uri.fromFile(file).buildUpon().fragment(lang == null ? null : "lang=" + lang).build().toString());
