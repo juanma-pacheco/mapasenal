@@ -10,8 +10,8 @@ android {
         applicationId = "app.mapasenal"
         minSdk = 29
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.0.2"
+        versionCode = 14
+        versionName = "2.0.3"
     }
 
     // Release signing key: read from environment variables (GitHub Actions secrets).
