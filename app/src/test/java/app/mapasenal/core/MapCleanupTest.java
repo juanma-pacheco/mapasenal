@@ -110,6 +110,61 @@ public class MapCleanupTest {
         assertEquals(2, objs.get(1).id);
     }
 
+    /** Suelo de 6 x 6 m a y = 0, con el recorrido en el centro a 1,4 m. */
+    private static VoxelCloud floorCloud() {
+        VoxelCloud c = new VoxelCloud(0.05f);
+        for (float x = 0; x < 6; x += 0.05f) {
+            for (float z = 0; z < 6; z += 0.05f) c.addPoint(x, 0f, z, 5);
+        }
+        return c;
+    }
+
+    private static float[] squarePath() {
+        float[] p = new float[3 * 200];
+        for (int i = 0; i < 200; i++) {
+            double a = 2 * Math.PI * i / 200;
+            p[i * 3] = (float) (3 + 1.5 * Math.cos(a));
+            p[i * 3 + 1] = 1.4f;
+            p[i * 3 + 2] = (float) (3 + 1.5 * Math.sin(a));
+        }
+        return p;
+    }
+
+    @Test
+    public void objectHeightIgnoresAFewStrayPointsNearTheCeiling() {
+        VoxelCloud c = floorCloud();
+        // Mueble de 1 x 0,6 m y 0,8 m de alto, visto por arriba y por los lados
+        for (float x = 0.3f; x < 1.3f; x += 0.05f) {
+            for (float z = 0.3f; z < 0.9f; z += 0.05f) c.addPoint(x, 0.8f, z, 5);
+            for (float y = 0.1f; y < 0.8f; y += 0.05f) c.addPoint(x, y, 0.9f, 5);
+        }
+        // Tres puntos sueltos encima, cerca del techo
+        c.addPoint(0.5f, 2.3f, 0.5f, 2);
+        c.addPoint(0.8f, 2.35f, 0.6f, 2);
+        c.addPoint(1.1f, 2.3f, 0.4f, 2);
+        MapResult r = MapBuilder.build(c, new ArrayList<>(), squarePath(), 0f, null, null);
+        DetectedObject o = null;
+        for (DetectedObject d : r.objects) if (Math.hypot(d.cx - 0.8, d.cz - 0.6) < 0.4) o = d;
+        assertTrue("mueble no detectado", o != null);
+        assertEquals(0.8, o.height, 0.1);
+    }
+
+    @Test
+    public void wallsUnderAHighCeilingAreFoundWithoutSeeingTheirTop() {
+        VoxelCloud c = floorCloud();
+        // Techo a 3,2 m; la pared solo se ve hasta 2,3 m
+        for (float x = 0; x < 6; x += 0.05f) {
+            for (float z = 0; z < 6; z += 0.05f) c.addPoint(x, 3.2f, z, 5);
+            for (float y = 0.05f; y < 2.3f; y += 0.05f) c.addPoint(x, y, 5.5f, 5);
+        }
+        MapResult r = MapBuilder.build(c, new ArrayList<>(), squarePath(), 0f, null, null);
+        assertEquals(3.2, r.ceilingY - r.floorY, 0.1);
+        assertTrue("paredes " + r.walls.size(), r.walls.size() >= 1);
+        WallSegment w = r.walls.get(0);
+        assertEquals(5.5, (w.z1 + w.z2) / 2, 0.15);
+        assertTrue(w.length() > 4.5f);
+    }
+
     private static DetectedObject box(float cx, float cz, float len, float wid) {
         DetectedObject o = new DetectedObject();
         o.cx = cx;

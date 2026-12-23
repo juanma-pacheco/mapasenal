@@ -95,13 +95,15 @@ y con la profundidad por cámara (Depth API).
      de la altura a la que se llevaba el móvil por ahí, y cada punto se refiere al suelo que tiene
      debajo; además se mide el grosor con el que sale el suelo (la
      profundidad de la cámara da un suelo de varios centímetros) para no tomar ruido por muebles;
-  2. rejilla de 10 cm: pared si ocupa casi hasta el techo, objeto si está sobre el suelo y se ve
+  2. rejilla de 10 cm: pared si ocupa casi hasta el techo (con techos altos de
+     oficina bastan 2,2 m), objeto si está sobre el suelo y se ve
      al menos la mitad de veces que el suelo de debajo;
   3. paredes como segmentos (Hough iterativo, alineadas a la orientación dominante,
      esquinas cerradas), uniendo las dos caras de una pared gruesa y abriendo hueco donde el
      recorrido atraviesa una pared (una puerta);
   4. objetos como grupos conectados (los grupos grandes se parten por los puentes de una celda),
-     medidos sobre los puntos 3D con caja orientada; se quitan las cajas que cruza el recorrido;
+     medidos sobre los puntos 3D con caja orientada (alto: percentil 97 de los puntos, para que
+     unos pocos puntos sueltos cerca del techo no cuenten); se quitan las cajas que cruza el recorrido;
   5. mapa de calor por distancia inversa con una distancia que penaliza cruzar paredes,
      recortado al interior de la vivienda.
 - `app/src/test`: tests JUnit. Ejecutan el procesado sobre una casa simulada (`SyntheticHouse`) y

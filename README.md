@@ -103,13 +103,15 @@ camera-based depth (Depth API).
      the height the phone was carried at there, and refers every point to the floor under it;
      it also measures how thick the floor comes out
      (camera depth gives a floor several centimetres thick) so that noise is not taken for furniture;
-  2. on a 10 cm grid, marks a cell as wall if it is occupied almost up to the ceiling, or as an
+  2. on a 10 cm grid, marks a cell as wall if it is occupied almost up to the ceiling (2.2 m is enough under
+     high office ceilings), or as an
      object if it sits on the floor and is seen at least half as often as the floor under it;
   3. extracts walls as segments (iterative Hough transform, aligned to the dominant orientation,
      with closed corners), merges the two faces of a thick wall into one, and opens a gap where
      the walked path goes through a wall (a door);
   4. groups objects into connected components (large groups are split at one-cell bridges) and
-     measures them on the 3D points with an oriented bounding box; boxes the path goes through are
+     measures them on the 3D points with an oriented bounding box (height: 97th percentile of the
+     points, so a few stray points near the ceiling do not count); boxes the path goes through are
      dropped;
   5. builds the heatmap by inverse-distance weighting, with a distance that penalises crossing
      walls, clipped to the inside of the home.

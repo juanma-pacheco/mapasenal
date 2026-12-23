@@ -31,6 +31,8 @@ public final class MapBuilder {
         public int minVoxelHits = 2;
         public float wallMinTop = 1.6f;
         public float wallTopBelowCeiling = 0.5f;
+        /** Altura que basta para ser pared aunque el techo esté más alto. */
+        public float wallMaxTop = 2.2f;
         public float wallMinExtent = 1.0f;
         public float maxInterpDist = 3.0f;
         public float wallPenalty = 1.5f;
@@ -234,7 +236,8 @@ public final class MapBuilder {
         r.maxH = maxH;
 
         byte[] type = new byte[N];
-        float wallTop = Math.max(p.wallMinTop, ceilH - p.wallTopBelowCeiling);
+        // Con techos altos (oficinas) la profundidad apenas llega a lo alto de las paredes
+        float wallTop = Math.min(p.wallMaxTop, Math.max(p.wallMinTop, ceilH - p.wallTopBelowCeiling));
         for (int i = 0; i < N; i++) {
             int above = cLow[i] + cMid[i] + cHigh[i];
             if (cHigh[i] >= 2 && maxH[i] >= wallTop && maxH[i] - minH[i] >= p.wallMinExtent) {
@@ -946,7 +949,12 @@ public final class MapBuilder {
             o.length = (float) len;
             o.width = (float) wid;
             o.angle = (float) ang;
-            o.height = top;
+            // Alto: percentil 97 de los puntos, no el más alto (unos pocos puntos sueltos cerca
+            // del techo darían a un armario bajo la altura de la habitación)
+            float[] ph = new float[np];
+            for (int j = 0; j < np; j++) ph[j] = vy[order[start[c] + j]] - floorY;
+            Arrays.sort(ph);
+            o.height = Math.min(top, ph[(int) Math.ceil(0.97 * (np - 1))]);
             o.elevated = elevated;
             o.bottom = elevated ? median(elevMins, ne) : Math.max(0f, minAll);
             o.area = cells.length * cell * cell;
