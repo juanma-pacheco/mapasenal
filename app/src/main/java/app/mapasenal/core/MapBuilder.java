@@ -50,14 +50,19 @@ public final class MapBuilder {
         public float floorLevelsMin = 0.15f;
     }
 
+    /** Fases del procesado, para mostrar el progreso (la interfaz pone el texto en su idioma). */
+    public enum Stage {
+        READING, FLOOR, CLASSIFY, WALLS, OBJECTS, SIGNAL, DONE
+    }
+
     public interface Progress {
-        void onProgress(String stage);
+        void onProgress(Stage stage);
     }
 
     private MapBuilder() {
     }
 
-    private static void report(Progress p, String s) {
+    private static void report(Progress p, Stage s) {
         if (p != null) p.onProgress(s);
     }
 
@@ -73,7 +78,7 @@ public final class MapBuilder {
         r.maxInterpDist = p.maxInterpDist;
 
         // ---------- 1. Vóxeles fiables ----------
-        report(prog, "Leyendo puntos 3D");
+        report(prog, Stage.READING);
         final int total = cloud.size();
         final float[] vx = new float[total], vy = new float[total], vz = new float[total];
         final int[] vc = new int[total];
@@ -103,7 +108,7 @@ public final class MapBuilder {
         else camMed = 0f;
 
         // ---------- 2. Suelo y techo ----------
-        report(prog, "Buscando suelo y techo");
+        report(prog, Stage.FLOOR);
         // Si el suelo no está a la misma altura en toda la medición (escalones, un patio más
         // bajo, deriva vertical), se refieren los puntos al suelo de su zona y el resto del
         // procesado ve un suelo plano.
@@ -205,7 +210,7 @@ public final class MapBuilder {
         final int N = W * H;
 
         // ---------- 4. Qué alturas hay en cada celda ----------
-        report(prog, "Clasificando paredes y objetos");
+        report(prog, Stage.CLASSIFY);
         float[] minH = new float[N], maxH = new float[N];
         Arrays.fill(minH, Float.NaN);
         Arrays.fill(maxH, Float.NaN);
@@ -289,19 +294,19 @@ public final class MapBuilder {
         r.outside = outsideMask(type, W, H);
 
         // ---------- 5. Paredes como segmentos ----------
-        report(prog, "Trazando paredes");
+        report(prog, Stage.WALLS);
         extractWalls(r);
         mergeParallel(r.walls, 0.3f);
         snapCorners(r.walls, 0.45f);
         splitAtPath(r.walls, path, 0.4f, 0.3f);
 
         // ---------- 6. Objetos ----------
-        report(prog, "Midiendo objetos");
+        report(prog, Stage.OBJECTS);
         extractObjects(r, vx, vy, vz, n, floorY, floorTop, hiCut, cFloor, vs);
         dropObjectsOnPath(r.objects, path, 0.35f, 1.0f);
 
         // ---------- 7. Mapas de calor ----------
-        report(prog, "Interpolando la señal");
+        report(prog, Stage.SIGNAL);
         interpolate(r, samples, p);
 
         // ---------- 8. Resúmenes ----------
@@ -321,7 +326,7 @@ public final class MapBuilder {
         for (WallSegment w : r.walls) wl += w.length();
         r.wallLength = wl;
         for (Metric m : Metric.values()) r.stats[m.ordinal()] = MetricStats.of(m, samples);
-        report(prog, "Listo");
+        report(prog, Stage.DONE);
         return r;
     }
 

@@ -1,7 +1,6 @@
 package app.mapasenal.ui;
 
 import android.Manifest;
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -9,6 +8,8 @@ import android.location.LocationManager;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -28,8 +29,9 @@ import app.mapasenal.capture.SessionStore;
 import app.mapasenal.core.Format;
 
 /** Pantalla de inicio: nueva medición y lista de mediciones guardadas. */
-public class MainActivity extends Activity {
+public class MainActivity extends BaseActivity {
     private static final int REQ_PERMS = 1;
+    private static final int MENU_LANGUAGE = 1;
 
     private TextView status;
     private ListView list;
@@ -38,6 +40,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setTitle(R.string.app_name);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(16);
@@ -115,12 +118,12 @@ public class MainActivity extends Activity {
 
         StringBuilder sb = new StringBuilder();
         ArCoreApk.Availability a = ArCoreApk.getInstance().checkAvailability(this);
-        if (a.isSupported()) sb.append("✓ Realidad aumentada compatible");
-        else if (a.isTransient()) sb.append("Comprobando compatibilidad de realidad aumentada…");
-        else sb.append("✗ Este móvil no es compatible con ARCore");
+        if (a.isSupported()) sb.append(getString(R.string.main_ar_ok));
+        else if (a.isTransient()) sb.append(getString(R.string.main_ar_checking));
+        else sb.append(getString(R.string.main_ar_unsupported));
         LocationManager lm = getSystemService(LocationManager.class);
         if (lm != null && !lm.isLocationEnabled()) {
-            sb.append("\n⚠ Activa la ubicación del móvil: sin ella Android no deja leer las celdas 4G/5G.");
+            sb.append('\n').append(getString(R.string.main_location_off));
         }
         status.setText(sb);
         if (a.isTransient()) list.postDelayed(this::refresh, 300);
@@ -147,12 +150,46 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != REQ_PERMS) return;
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Sin cámara no se puede medir", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.main_no_camera, Toast.LENGTH_LONG).show();
             return;
         }
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Sin ubicación se medirá el Wi-Fi y la intensidad móvil, pero no qué celda usas", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.main_no_location, Toast.LENGTH_LONG).show();
         }
         startActivity(new Intent(this, CaptureActivity.class));
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(Menu.NONE, MENU_LANGUAGE, Menu.NONE, R.string.menu_language)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM | MenuItem.SHOW_AS_ACTION_WITH_TEXT);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() != MENU_LANGUAGE) return super.onOptionsItemSelected(item);
+        chooseLanguage();
+        return true;
+    }
+
+    /** Idioma del teléfono, español o inglés; al cambiarlo se vuelve a dibujar la pantalla. */
+    private void chooseLanguage() {
+        String[] values = {AppLanguage.SYSTEM, AppLanguage.ES, AppLanguage.EN};
+        String[] names = {getString(R.string.language_system, AppLanguage.systemLanguageName()),
+                getString(R.string.language_es), getString(R.string.language_en)};
+        String current = AppLanguage.get(this);
+        int checked = 0;
+        for (int i = 0; i < values.length; i++) if (values[i].equals(current)) checked = i;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.language_title)
+                .setSingleChoiceItems(names, checked, (dlg, which) -> {
+                    dlg.dismiss();
+                    if (values[which].equals(current)) return;
+                    AppLanguage.set(this, values[which]);
+                    recreate();
+                })
+                .setNegativeButton(R.string.main_cancel, null)
+                .show();
     }
 }

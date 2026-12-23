@@ -26,10 +26,17 @@ camera-based depth (Depth API).
    cell you are connected to. The app does not use GPS and sends nothing to the internet.
 5. Keep the phone's location setting (the system-wide toggle) on while you measure.
 
+## Language
+
+The app follows the phone's language: Spanish (Castilian) if the phone is in Spanish, English
+otherwise. To change it, open **Language** in the top bar of the main screen and pick the
+phone's language, Español or English. The report (`informe.txt`) and the exported 3D viewer use
+the same language.
+
 ## Measuring
 
-1. Tap "Nueva medición" (New measurement). Move the phone slowly for a few seconds until the
-   "Buscando referencias" (Looking for reference points) notice disappears.
+1. Tap "New measurement". Move the phone slowly for a few seconds until the
+   "Looking for reference points" notice disappears.
 2. Walk slowly through your home holding the phone in front of you at chest height. Point it at
    walls, floor and furniture, and tilt it up and down now and then so that walls are seen from
    floor to ceiling.
@@ -37,12 +44,13 @@ camera-based depth (Depth API).
    blue. Go back to any areas that still look empty.
 4. Good lighting and walls with some detail help. A plain white wall seen up close is harder.
 5. Do not leave the app while measuring. When you come back, tracking may restart.
-6. Tap "Terminar y procesar" (Finish and process). The floor plan appears in a few seconds.
+6. Tap "Finish and process". The floor plan appears in a few seconds.
 
 ## Results
 
-- Metric selector: Wi-Fi RSSI, 4G RSRP / RSRQ / SINR and 5G SS-RSRP / SS-SINR (whichever your phone
-  reported), or floor plan only.
+- Heatmap selector: **Wi-Fi**, **4G**, **5G** or **Plan** (floor plan only). A technology
+  is greyed out when it has fewer than 5 measurements. For 4G and 5G a second row picks the
+  quantity: RSRP / RSRQ / SINR for 4G, SS-RSRP / SS-SINR for 5G (whichever your phone reported).
 - Colours go from red (bad) to green (good). The mark on the legend shows the "bad" threshold
   (for example −67 dBm for Wi-Fi, the minimum recommended for Wi-Fi calling).
 - The coloured area fades the farther it is from a real measurement.
@@ -51,13 +59,13 @@ camera-based depth (Depth API).
 - At the bottom, a summary shows the median, minimum, maximum and the share of measurements below
   the threshold, plus the 4G/5G cells used (PCI, EARFCN, band, CI, TAC). This is useful when
   filing a complaint with your carrier.
-- "Ver en 3D" (View in 3D) opens a 3D view of the place: the point cloud coloured with the
+- "View in 3D" opens a 3D view of the place: the point cloud coloured with the
   camera's photos, plus the path walked. Drag to rotate, pinch to zoom, and lower the maximum
   height to look inside without the ceiling. Plain walls with no texture do not show up, because
   the camera cannot measure how far they are. Captures made before version 1.6 have no colour
   and are shown coloured by height.
-- "Guardar imágenes" (Save images) saves a PNG of each map to Pictures/MapaSenal.
-- "Exportar datos" (Export data) writes a zip with everything to Downloads/MapaSenal:
+- "Save images" saves a PNG of each map to Pictures/MapaSenal.
+- "Export data" writes a zip with everything to Downloads/MapaSenal:
   `session.json` with the measurements and the path, `voxels.bin` with the 3D point cloud, the PNG
   images, `informe.txt` (the report), `nube.ply` with the coloured point cloud (opens in MeshLab,
   CloudCompare, Blender or web viewers) and `vista_3d.html`, the same 3D view, which opens in any

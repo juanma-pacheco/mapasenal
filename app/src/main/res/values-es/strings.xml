@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Español (castellano). El inglés, en values, es el idioma por defecto. -->
+<resources>
+    <string name="app_name">Mapa de señal</string>
+
+    <string name="splash_tagline">Cobertura Wi-Fi y móvil, habitación a habitación</string>
+    <string name="splash_version">Versión %1$s</string>
+
+    <string name="main_intro">Recorre la casa con el móvil delante, a la altura del pecho. La cámara calcula la forma de las habitaciones y los muebles mientras se registra la señal Wi-Fi y móvil. Al terminar verás el plano con el mapa de calor.\n\nConsejos: buena luz, camina despacio, apunta al suelo, a los muebles y a las esquinas, e inclina el móvil arriba y abajo de vez en cuando. No acerques la cámara a paredes o puertas lisas: sin detalles que seguir, el móvil pierde la referencia. No salgas de la app durante la medición.</string>
+    <string name="main_new_measurement">Nueva medición</string>
+    <string name="main_saved_header">Mediciones guardadas (mantén pulsado para borrar):</string>
+    <string name="main_no_measurements">Aún no hay mediciones. Pulsa «Nueva medición» para empezar.</string>
+    <string name="main_delete_question">¿Borrar la medición del %1$s?</string>
+    <string name="main_delete">Borrar</string>
+    <string name="main_cancel">Cancelar</string>
+    <string name="main_ar_ok">✓ Realidad aumentada compatible</string>
+    <string name="main_ar_checking">Comprobando compatibilidad de realidad aumentada…</string>
+    <string name="main_ar_unsupported">✗ Este móvil no es compatible con ARCore</string>
+    <string name="main_location_off">⚠ Activa la ubicación del móvil: sin ella Android no deja leer las celdas 4G/5G.</string>
+    <string name="main_no_camera">Sin cámara no se puede medir</string>
+    <string name="main_no_location">Sin ubicación se medirá el Wi-Fi y la intensidad móvil, pero no qué celda usas</string>
+
+    <string name="menu_language">Idioma</string>
+    <string name="language_title">Idioma</string>
+    <string name="language_system">Idioma del teléfono (%1$s)</string>
+
+    <string name="capture_finish">Terminar y procesar</string>
+    <string name="capture_saving">Guardando…</string>
+    <string name="capture_starting">Iniciando cámara…</string>
+    <string name="capture_no_camera_permission">Hace falta permiso de cámara</string>
+    <string name="capture_install_arcore">Instala o actualiza \"Servicios de Google Play para RA\" desde Play Store.</string>
+    <string name="capture_unsupported">Este móvil no es compatible con ARCore.</string>
+    <string name="capture_ar_error">No se pudo iniciar la realidad aumentada: %1$s</string>
+    <string name="capture_camera_busy">La cámara no está disponible. Cierra otras apps que la usen.</string>
+    <string name="capture_no_depth">Este móvil no calcula profundidad: el plano será menos detallado.</string>
+    <string name="capture_few_features">Poca textura: apunta a muebles u objetos, no a paredes lisas de cerca</string>
+    <string name="capture_low_light">Poca luz: enciende alguna luz</string>
+    <string name="capture_too_fast">Mueves el móvil muy rápido</string>
+    <string name="capture_more_detail">Apunta a zonas con más detalle (no a paredes lisas)</string>
+    <string name="capture_camera_unavailable">Cámara no disponible</string>
+    <string name="capture_searching">Buscando referencias: mueve el móvil despacio</string>
+    <string name="capture_status">Tiempo %1$d:%2$02d · Recorrido %3$.1f m · Medidas %4$d</string>
+    <string name="capture_points">Puntos 3D: %1$d %2$s</string>
+    <string name="capture_depth_on">(profundidad activa)</string>
+    <string name="capture_depth_off">(sin profundidad)</string>
+    <string name="capture_hint">Camina despacio, apunta al suelo y a los muebles; no acerques la cámara a paredes lisas.</string>
+    <string name="capture_save_error">Error al guardar: %1$s</string>
+    <string name="capture_no_location_cells">Sin permiso de ubicación: no se pueden leer las celdas</string>
+
+    <string name="result_title">Medición %1$s</string>
+    <string name="result_loading">Cargando…</string>
+    <string name="result_error">Error al procesar: %1$s</string>
+    <string name="result_no_samples">Sin medidas de señal (¿se perdió el seguimiento?). Se muestra solo el plano.</string>
+    <string name="result_hint">Pellizca para ampliar · doble toque para encajar</string>
+    <string name="result_plan_only">Plano</string>
+    <string name="result_no_data">Sin medidas de %1$s</string>
+    <string name="result_save_images">Guardar imágenes</string>
+    <string name="result_export">Exportar datos</string>
+    <string name="result_images_saved">%1$d imágenes guardadas en Imágenes/MapaSenal</string>
+    <string name="result_export_saved">Guardado en Descargas/MapaSenal</string>
+    <string name="result_share">Compartir medición</string>
+    <string name="result_error_generic">Error: %1$s</string>
+    <string name="result_cells_lte">Celdas 4G usadas (nº de medidas):</string>
+    <string name="result_cells_nr">Celdas 5G vistas:</string>
+    <string name="result_device">Móvil: %1$s (Android %2$s), operador %3$s, profundidad %4$s, duración %5$d s</string>
+    <string name="yes">sí</string>
+    <string name="no">no</string>
+    <string name="result_view_3d">Ver en 3D</string>
+    <string name="result_view_3d_preparing">Preparando la vista 3D…</string>
+    <string name="result_view_3d_error">No se pudo abrir la vista 3D: %1$s</string>
+
+    <string name="stage_reading">Leyendo puntos 3D</string>
+    <string name="stage_floor">Buscando suelo y techo</string>
+    <string name="stage_classify">Clasificando paredes y objetos</string>
+    <string name="stage_walls">Trazando paredes</string>
+    <string name="stage_objects">Midiendo objetos</string>
+    <string name="stage_signal">Interpolando la señal</string>
+    <string name="stage_done">Listo</string>
+
+    <string name="map_threshold">%1$.0f umbral</string>
+    <string name="map_legend">● inicio   — recorrido   ▭ objeto   ┅ mesa/estante</string>
+</resources>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group
+        android:translateX="-18"
+        android:translateY="-18">
+        <path android:pathData="M34,18H74A16,16 0,0 1,90 34V74A16,16 0,0 1,74 90H34A16,16 0,0 1,18 74V34A16,16 0,0 1,34 18Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="108"
+                    android:endY="108"
+                    android:startX="0"
+                    android:startY="0"
+                    android:type="linear">
+                    <item android:color="#FF17603A" android:offset="0" />
+                    <item android:color="#FF0A3527" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M31,31h46v46h-46z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="43"
+                    android:centerY="45"
+                    android:gradientRadius="50"
+                    android:type="radial">
+                    <item android:color="#FF1A9850" android:offset="0" />
+                    <item android:color="#FF91CF60" android:offset="0.28" />
+                    <item android:color="#FFFEE08B" android:offset="0.52" />
+                    <item android:color="#FFFC8D59" android:offset="0.76" />
+                    <item android:color="#FFD73027" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Paredes: contorno con una puerta abajo y un tabique con paso -->
+        <path
+            android:pathData="M60,77H31V31H77V77H69 M57,31V46 M57,54V63H67"
+            android:strokeWidth="3.4"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- Punto de acceso con sus ondas -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M43,50m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+        <path
+            android:pathData="M37.3,44.3A8,8 0,0 1,48.7 44.3M33.8,40.8A13,13 0,0 1,52.2 40.8"
+            android:strokeWidth="2.6"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

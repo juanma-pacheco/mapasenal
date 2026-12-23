@@ -91,9 +91,11 @@ public class MapBuilderTest {
 
     @Test
     public void reportMentionsEachObject() {
-        String text = MapReport.text(r);
-        assertFalse(text.isEmpty());
-        for (DetectedObject o : r.objects) assertTrue(text.contains(o.describe()));
+        for (Lang lang : Lang.values()) {
+            String text = MapReport.text(r, lang);
+            assertFalse(text.isEmpty());
+            for (DetectedObject o : r.objects) assertTrue(text.contains(o.describe(lang)));
+        }
     }
 
     @Test

@@ -109,11 +109,11 @@ public class Cloud3DTest {
         File f = new File("src/main/assets/vista_3d.html");
         if (!f.exists()) f = new File("app/src/main/assets/vista_3d.html");
         String template = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-        for (String key : new String[]{"__TITLE__", "__POINTS__", "__COLORS__", "__PATH__", "__COLORING__"}) {
+        for (String key : new String[]{"__TITLE__", "__POINTS__", "__COLORS__", "__PATH__", "__COLORING__", "__LANG__"}) {
             assertTrue(key, template.contains(key));
         }
         Cloud3D c = new Cloud3D(new float[]{1f, 2f, 3f}, new byte[]{1, 2, 3}, "foto");
-        String html = c.viewerHtml(template, "Medición <21/12>", new float[]{0f, 1f, 2f, 3f, 4f, 5f});
+        String html = c.viewerHtml(template, "Medición <21/12>", new float[]{0f, 1f, 2f, 3f, 4f, 5f}, Lang.ES);
         assertFalse(html.contains("__"));
         assertTrue(html.contains("Medición &lt;21/12&gt;"));
         Matcher m = Pattern.compile("new Float32Array\\(b64\\(\"([^\"]*)\"\\)\\)").matcher(html);

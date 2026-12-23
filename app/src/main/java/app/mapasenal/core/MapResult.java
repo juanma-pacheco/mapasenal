@@ -44,9 +44,38 @@ public final class MapResult {
 
     public MetricStats[] stats = new MetricStats[Metric.COUNT];
 
+    /** Medidas reales que hacen falta para pintar el mapa de calor de una métrica. */
+    public static final int MIN_MAP_SAMPLES = 5;
+
     public boolean hasData(Metric m) {
         MetricStats s = stats[m.ordinal()];
         return s != null && s.count > 0;
+    }
+
+    /** Si hay medidas suficientes de la métrica para pintar su mapa de calor. */
+    public boolean canMap(Metric m) {
+        MetricStats s = stats[m.ordinal()];
+        return s != null && s.count >= MIN_MAP_SAMPLES;
+    }
+
+    /** Métricas de la tecnología con mapa de calor posible, la principal primero. */
+    public List<Metric> mapMetrics(Tech t) {
+        List<Metric> out = new ArrayList<>();
+        for (Metric m : t.metrics()) if (canMap(m)) out.add(m);
+        return out;
+    }
+
+    public boolean canMap(Tech t) {
+        return !mapMetrics(t).isEmpty();
+    }
+
+    /** Lo que se muestra al abrir el resultado: Wi-Fi, si no 4G, si no 5G; null = solo el plano. */
+    public Metric defaultMetric() {
+        for (Tech t : Tech.values()) {
+            List<Metric> ms = mapMetrics(t);
+            if (!ms.isEmpty()) return ms.get(0);
+        }
+        return null;
     }
 
     public float worldX(float gx) {

@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme" parent="android:Theme.Material.Light.DarkActionBar">
-        <item name="android:colorPrimary">#1A9850</item>
-        <item name="android:colorPrimaryDark">#137040</item>
-        <item name="android:colorAccent">#1A9850</item>
+        <item name="android:colorPrimary">@color/brand</item>
+        <item name="android:colorPrimaryDark">@color/brand_dark</item>
+        <item name="android:colorAccent">@color/brand</item>
     </style>
 
     <style name="AppTheme.Fullscreen" parent="android:Theme.Material.NoActionBar.Fullscreen" />
+
+    <!-- Pantalla de entrada: mismo fondo que el icono para que no haya salto de color al abrir -->
+    <style name="AppTheme.Splash" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:statusBarColor">@color/splash_background</item>
+        <item name="android:navigationBarColor">@color/splash_background</item>
+    </style>
 </resources>

@@ -1,12 +1,12 @@
 package app.mapasenal.ui;
 
-import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -19,14 +19,12 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -51,19 +49,23 @@ import app.mapasenal.core.MapBuilder;
 import app.mapasenal.core.MapReport;
 import app.mapasenal.core.MapResult;
 import app.mapasenal.core.Metric;
+import app.mapasenal.core.Tech;
 
 /** Procesa una medición y muestra el plano con el mapa de calor. */
-public class ResultActivity extends Activity {
+public class ResultActivity extends BaseActivity {
     public static final String EXTRA_DIR = "dir";
     private static final String TAG = "Result";
 
     private File dir;
     private SessionStore.Loaded data;
     private MapResult result;
-    private final List<Metric> metrics = new ArrayList<>();
+    /** Lo que se ve: tecnología (null = solo el plano) y métrica dentro de ella. */
+    private Tech selTech;
+    private Metric selMetric;
 
     private TextView status;
-    private Spinner spinner;
+    private LinearLayout techRow, quantityRow;
+    private TextView missingNote;
     private ZoomImageView image;
     private TextView summary;
     private Button saveButton, exportButton, view3dButton;
@@ -75,7 +77,7 @@ public class ResultActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         dir = new File(getIntent().getStringExtra(EXTRA_DIR));
-        setTitle("Medición " + Format.sessionLabel(dir.getName()));
+        setTitle(getString(R.string.result_title, Format.sessionLabel(dir.getName())));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -84,12 +86,28 @@ public class ResultActivity extends Activity {
 
         status = new TextView(this);
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        status.setText("Cargando…");
+        status.setText(R.string.result_loading);
         root.addView(status);
 
-        spinner = new Spinner(this);
-        spinner.setVisibility(View.GONE);
-        root.addView(spinner);
+        techRow = new LinearLayout(this);
+        techRow.setOrientation(LinearLayout.HORIZONTAL);
+        techRow.setPadding(0, dp(6), 0, 0);
+        techRow.setVisibility(View.GONE);
+        root.addView(techRow);
+
+        quantityRow = new LinearLayout(this);
+        quantityRow.setOrientation(LinearLayout.HORIZONTAL);
+        quantityRow.setGravity(Gravity.CENTER_HORIZONTAL);
+        quantityRow.setPadding(0, dp(4), 0, 0);
+        quantityRow.setVisibility(View.GONE);
+        root.addView(quantityRow);
+
+        missingNote = new TextView(this);
+        missingNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        missingNote.setGravity(Gravity.CENTER_HORIZONTAL);
+        missingNote.setAlpha(0.6f);
+        missingNote.setVisibility(View.GONE);
+        root.addView(missingNote);
 
         image = new ZoomImageView(this);
         image.setBackgroundColor(0xFFFFFFFF);
@@ -112,11 +130,11 @@ public class ResultActivity extends Activity {
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         saveButton = new Button(this);
-        saveButton.setText("Guardar imágenes");
+        saveButton.setText(R.string.result_save_images);
         saveButton.setEnabled(false);
         saveButton.setOnClickListener(v -> saveImages());
         exportButton = new Button(this);
-        exportButton.setText("Exportar datos");
+        exportButton.setText(R.string.result_export);
         exportButton.setEnabled(false);
         exportButton.setOnClickListener(v -> exportZip());
         buttons.addView(saveButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -142,15 +160,35 @@ public class ResultActivity extends Activity {
         try {
             data = SessionStore.load(dir);
             result = MapBuilder.build(data.cloud, data.samples, data.path, data.floorHint, null,
-                    s -> ui.post(() -> status.setText(s + "…")));
-            String text = MapReport.text(result) + cellSummary() + deviceSummary();
+                    s -> ui.post(() -> status.setText(getString(stageText(s)) + "…")));
+            String text = MapReport.text(result, AppLanguage.core(this)) + cellSummary() + deviceSummary();
             try (OutputStream os = new FileOutputStream(new File(dir, "informe.txt"))) {
                 os.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
             ui.post(() -> showResult(text));
         } catch (Throwable t) {
             Log.e(TAG, "Error procesando", t);
-            ui.post(() -> status.setText("Error al procesar: " + t.getMessage()));
+            ui.post(() -> status.setText(getString(R.string.result_error, t.getMessage())));
+        }
+    }
+
+    private static int stageText(MapBuilder.Stage s) {
+        switch (s) {
+            case READING:
+                return R.string.stage_reading;
+            case FLOOR:
+                return R.string.stage_floor;
+            case CLASSIFY:
+                return R.string.stage_classify;
+            case WALLS:
+                return R.string.stage_walls;
+            case OBJECTS:
+                return R.string.stage_objects;
+            case SIGNAL:
+                return R.string.stage_signal;
+            case DONE:
+            default:
+                return R.string.stage_done;
         }
     }
 
@@ -175,12 +213,12 @@ public class ResultActivity extends Activity {
         }
         StringBuilder sb = new StringBuilder();
         if (!lte.isEmpty()) {
-            sb.append("\nCeldas 4G usadas (nº de medidas):\n");
+            sb.append('\n').append(getString(R.string.result_cells_lte)).append('\n');
             lte.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(6)
                     .forEach(e -> sb.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n'));
         }
         if (!nr.isEmpty()) {
-            sb.append("\nCeldas 5G vistas:\n");
+            sb.append('\n').append(getString(R.string.result_cells_nr)).append('\n');
             nr.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(4)
                     .forEach(e -> sb.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n'));
         }
@@ -190,9 +228,9 @@ public class ResultActivity extends Activity {
     private String deviceSummary() {
         JSONObject m = data.meta;
         if (m == null) return "";
-        return Format.of("\nMóvil: %s (Android %s), operador %s, profundidad %s, duración %d s\n",
+        return '\n' + getString(R.string.result_device,
                 m.optString("device"), m.optString("android"), m.optString("operator"),
-                m.optBoolean("depth") ? "sí" : "no", m.optLong("durationS"));
+                getString(m.optBoolean("depth") ? R.string.yes : R.string.no), m.optLong("durationS")) + '\n';
     }
 
     /** Títulos de sección en negrita y el porcentaje de medidas malas en ámbar o rojo. */
@@ -216,37 +254,96 @@ public class ResultActivity extends Activity {
 
     private void showResult(String text) {
         summary.setText(styled(text));
-        metrics.clear();
-        List<String> labels = new ArrayList<>();
-        for (Metric m : Metric.values()) {
-            if (result.hasData(m)) {
-                metrics.add(m);
-                labels.add(m.label);
-            }
+        selMetric = result.defaultMetric();
+        selTech = selMetric == null ? null : selMetric.tech;
+        List<String> missing = new ArrayList<>();
+        for (Tech t : Tech.values()) if (!result.canMap(t)) missing.add(t.label);
+        if (!missing.isEmpty() && missing.size() < Tech.values().length) {
+            missingNote.setText(getString(R.string.result_no_data, String.join(", ", missing)));
+            missingNote.setVisibility(View.VISIBLE);
         }
-        labels.add("Solo plano");
-        ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
-        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(ad);
-        spinner.setVisibility(View.VISIBLE);
-        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                render(position < metrics.size() ? metrics.get(position) : null);
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-            }
-        });
+        techRow.setVisibility(View.VISIBLE);
+        updateSelector();
+        render(selMetric);
         if (data.samples.isEmpty()) {
-            status.setText("Sin medidas de señal (¿se perdió el seguimiento?). Se muestra solo el plano.");
+            status.setText(R.string.result_no_samples);
         } else {
-            status.setText("Pellizca para ampliar · doble toque para encajar");
+            status.setText(R.string.result_hint);
         }
         saveButton.setEnabled(true);
         exportButton.setEnabled(true);
         view3dButton.setEnabled(true);
+    }
+
+    /**
+     * Selector del mapa de calor: Wi-Fi, 4G, 5G o solo el plano; las tecnologías sin medidas
+     * salen desactivadas. Debajo, la magnitud (RSRP, RSRQ, SINR) si la tecnología tiene varias.
+     */
+    private void updateSelector() {
+        techRow.removeAllViews();
+        for (Tech t : Tech.values()) {
+            List<Metric> ms = result.mapMetrics(t);
+            addSegment(techRow, t.label, t == selTech, !ms.isEmpty(), true, () -> {
+                selTech = t;
+                selMetric = ms.get(0);
+                updateSelector();
+                render(selMetric);
+            });
+        }
+        addSegment(techRow, getString(R.string.result_plan_only), selTech == null, true, true, () -> {
+            selTech = null;
+            selMetric = null;
+            updateSelector();
+            render(null);
+        });
+
+        quantityRow.removeAllViews();
+        List<Metric> ms = selTech == null ? new ArrayList<>() : result.mapMetrics(selTech);
+        if (ms.size() > 1) {
+            for (Metric m : ms) {
+                addSegment(quantityRow, m.quantity, m == selMetric, true, false, () -> {
+                    selMetric = m;
+                    updateSelector();
+                    render(m);
+                });
+            }
+            quantityRow.setVisibility(View.VISIBLE);
+        } else {
+            quantityRow.setVisibility(View.GONE);
+        }
+    }
+
+    private void addSegment(LinearLayout row, String label, boolean selected, boolean enabled, boolean fill, Runnable onClick) {
+        int green = 0xFF1A9850;
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, fill ? 15 : 13);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(12), dp(fill ? 9 : 5), dp(12), dp(fill ? 9 : 5));
+        b.setStateListAnimator(null);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(fill ? 8 : 14));
+        if (selected) {
+            bg.setColor(green);
+            b.setTextColor(Color.WHITE);
+            b.setTypeface(Typeface.DEFAULT_BOLD);
+        } else {
+            bg.setColor(Color.WHITE);
+            bg.setStroke(dp(1), enabled ? green : 0xFFC8C8C8);
+            b.setTextColor(enabled ? green : 0xFFB0B0B0);
+        }
+        b.setBackground(bg);
+        b.setEnabled(enabled);
+        b.setOnClickListener(v -> onClick.run());
+        LinearLayout.LayoutParams lp = fill
+                ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        row.addView(b, lp);
     }
 
     /** Abre la vista 3D (la crea antes si es una medición antigua sin ella). */
@@ -259,7 +356,8 @@ public class ResultActivity extends Activity {
                 ui.post(() -> {
                     Intent i = new Intent(this, ViewerActivity.class);
                     i.putExtra(ViewerActivity.EXTRA_FILE, f.getAbsolutePath());
-                    i.putExtra(ViewerActivity.EXTRA_TITLE, Viewer3D.title(dir));
+                    i.putExtra(ViewerActivity.EXTRA_TITLE, Viewer3D.title(this, dir));
+                    i.putExtra(ViewerActivity.EXTRA_LANG, Viewer3D.lang(this));
                     startActivity(i);
                 });
             } catch (Throwable t) {
@@ -276,7 +374,7 @@ public class ResultActivity extends Activity {
     private void render(Metric m) {
         worker.execute(() -> {
             try {
-                Bitmap b = MapRenderer.render(result, m);
+                Bitmap b = MapRenderer.render(this, result, m);
                 String name = "mapa_" + (m == null ? "plano" : m.name().toLowerCase(Locale.ROOT)) + ".png";
                 try (OutputStream os = new FileOutputStream(new File(dir, name))) {
                     b.compress(Bitmap.CompressFormat.PNG, 100, os);
@@ -294,10 +392,11 @@ public class ResultActivity extends Activity {
         worker.execute(() -> {
             int n = 0;
             try {
-                List<Metric> all = new ArrayList<>(metrics);
+                List<Metric> all = new ArrayList<>();
+                for (Tech t : Tech.values()) all.addAll(result.mapMetrics(t));
                 all.add(null);
                 for (Metric m : all) {
-                    Bitmap b = MapRenderer.render(result, m);
+                    Bitmap b = MapRenderer.render(this, result, m);
                     String name = "MapaSenal_" + dir.getName() + "_" + (m == null ? "plano" : m.name().toLowerCase(Locale.ROOT)) + ".png";
                     Uri uri = insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, name, "image/png",
                             Environment.DIRECTORY_PICTURES + "/MapaSenal");
@@ -309,10 +408,10 @@ public class ResultActivity extends Activity {
                     n++;
                 }
                 final int fn = n;
-                ui.post(() -> Toast.makeText(this, fn + " imágenes guardadas en Imágenes/MapaSenal", Toast.LENGTH_LONG).show());
+                ui.post(() -> Toast.makeText(this, getString(R.string.result_images_saved, fn), Toast.LENGTH_LONG).show());
             } catch (Throwable t) {
                 Log.e(TAG, "Error guardando imágenes", t);
-                ui.post(() -> Toast.makeText(this, "Error: " + t.getMessage(), Toast.LENGTH_LONG).show());
+                ui.post(() -> Toast.makeText(this, getString(R.string.result_error_generic, t.getMessage()), Toast.LENGTH_LONG).show());
             }
             ui.post(() -> saveButton.setEnabled(true));
         });
@@ -331,16 +430,16 @@ public class ResultActivity extends Activity {
                 }
                 publish(uri);
                 ui.post(() -> {
-                    Toast.makeText(this, "Guardado en Descargas/MapaSenal", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.result_export_saved, Toast.LENGTH_LONG).show();
                     Intent send = new Intent(Intent.ACTION_SEND);
                     send.setType("application/zip");
                     send.putExtra(Intent.EXTRA_STREAM, uri);
                     send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivity(Intent.createChooser(send, "Compartir medición"));
+                    startActivity(Intent.createChooser(send, getString(R.string.result_share)));
                 });
             } catch (Throwable t) {
                 Log.e(TAG, "Error exportando", t);
-                ui.post(() -> Toast.makeText(this, "Error: " + t.getMessage(), Toast.LENGTH_LONG).show());
+                ui.post(() -> Toast.makeText(this, getString(R.string.result_error_generic, t.getMessage()), Toast.LENGTH_LONG).show());
             }
             ui.post(() -> exportButton.setEnabled(true));
         });

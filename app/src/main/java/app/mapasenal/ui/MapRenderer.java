@@ -1,5 +1,6 @@
 package app.mapasenal.ui;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -13,6 +14,7 @@ import android.graphics.Shader;
 
 import java.util.Locale;
 
+import app.mapasenal.R;
 import app.mapasenal.core.Colormap;
 import app.mapasenal.core.DetectedObject;
 import app.mapasenal.core.MapRaster;
@@ -26,7 +28,7 @@ public final class MapRenderer {
     private MapRenderer() {
     }
 
-    public static Bitmap render(MapResult r, Metric m) {
+    public static Bitmap render(Context ctx, MapResult r, Metric m) {
         // Sólo la zona con contenido: el resto de la rejilla está vacío.
         int[] crop = MapRaster.contentBounds(r, m);
         int cw = crop[2] - crop[0], ch = crop[3] - crop[1];
@@ -159,7 +161,7 @@ public final class MapRenderer {
             tick.setStrokeWidth(3f * u);
             c.drawLine(tx, ly - 4 * u, tx, ly + 34 * u, tick);
             text.setTextAlign(Paint.Align.CENTER);
-            c.drawText(String.format(Locale.ROOT, "%.0f umbral", m.badBelow), tx, ly + 62 * u, text);
+            c.drawText(ctx.getString(R.string.map_threshold, m.badBelow), tx, ly + 62 * u, text);
         }
         float sy = ly + 110 * u;
         Paint scale = new Paint();
@@ -167,7 +169,7 @@ public final class MapRenderer {
         c.drawRect(margin, sy, margin + ppm, sy + 6 * u, scale);
         text.setTextAlign(Paint.Align.LEFT);
         c.drawText("1 m", margin + ppm + 12 * u, sy + 10 * u, text);
-        c.drawText("● inicio   — recorrido   ▭ objeto   ┅ mesa/estante", margin + ppm + 90 * u, sy + 10 * u, text);
+        c.drawText(ctx.getString(R.string.map_legend), margin + ppm + 90 * u, sy + 10 * u, text);
         return out;
     }
 }

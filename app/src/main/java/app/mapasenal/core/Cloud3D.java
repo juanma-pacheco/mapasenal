@@ -130,11 +130,13 @@ public final class Cloud3D {
      * Página del visor 3D con los datos dentro.
      *
      * @param template plantilla (assets/vista_3d.html) con los marcadores __TITLE__, __POINTS__,
-     *                 __COLORS__, __PATH__ y __COLORING__
+     *                 __COLORS__, __PATH__, __COLORING__ y __LANG__
      * @param path     recorrido x, y, z por punto (puede estar vacío)
+     * @param lang     idioma de los textos del visor si la URL no lo indica
      */
-    public String viewerHtml(String template, String title, float[] path) {
+    public String viewerHtml(String template, String title, float[] path, Lang lang) {
         return template
+                .replace("__LANG__", lang == Lang.ES ? "es" : "en")
                 .replace("__TITLE__", escape(title))
                 .replace("__COLORING__", coloring)
                 .replace("__POINTS__", base64(xyz))

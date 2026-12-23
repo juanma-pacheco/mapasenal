@@ -1,7 +1,6 @@
 package app.mapasenal.ui;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -59,14 +58,13 @@ import app.mapasenal.capture.HeadingSensor;
 import app.mapasenal.capture.SessionStore;
 import app.mapasenal.capture.Viewer3D;
 import app.mapasenal.capture.SignalSampler;
-import app.mapasenal.core.Format;
 import app.mapasenal.core.AnchoredCapture;
 import app.mapasenal.core.Cloud3D;
 import app.mapasenal.core.FrameJumpDetector;
 import app.mapasenal.core.VoxelCloud;
 
 /** Pantalla de medición: cámara AR, captura de profundidad y registro de señal. */
-public class CaptureActivity extends Activity implements GLSurfaceView.Renderer {
+public class CaptureActivity extends BaseActivity implements GLSurfaceView.Renderer {
     private static final String TAG = "Capture";
 
     private GLSurfaceView surface;
@@ -104,7 +102,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
 
     private volatile boolean tracking;
     private volatile float px, py, pz;
-    private volatile String trackingMessage = "Iniciando cámara…";
+    private volatile String trackingMessage = "";
     private final Object pathLock = new Object();
     private final List<AnchoredCapture.Ref> pathRefs = new ArrayList<>();
     private float lastPathX = Float.NaN, lastPathZ;
@@ -124,6 +122,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        trackingMessage = getString(R.string.capture_starting);
 
         FrameLayout root = new FrameLayout(this);
         surface = new GLSurfaceView(this);
@@ -216,7 +215,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
     protected void onResume() {
         super.onResume();
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Hace falta permiso de cámara", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.capture_no_camera_permission, Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -232,20 +231,20 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 session = new Session(this);
                 configureSession();
             } catch (UnavailableArcoreNotInstalledException | UnavailableUserDeclinedInstallationException e) {
-                fail("Instala o actualiza \"Servicios de Google Play para RA\" desde Play Store.");
+                fail(getString(R.string.capture_install_arcore));
                 return;
             } catch (UnavailableDeviceNotCompatibleException e) {
-                fail("Este móvil no es compatible con ARCore.");
+                fail(getString(R.string.capture_unsupported));
                 return;
             } catch (Exception e) {
-                fail("No se pudo iniciar la realidad aumentada: " + e.getMessage());
+                fail(getString(R.string.capture_ar_error, e.getMessage()));
                 return;
             }
         }
         try {
             session.resume();
         } catch (CameraNotAvailableException e) {
-            fail("La cámara no está disponible. Cierra otras apps que la usen.");
+            fail(getString(R.string.capture_camera_busy));
             session = null;
             return;
         }
@@ -285,7 +284,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             Log.w(TAG, "Configuración de cámara", e);
         }
         if (!depthSupported) {
-            Toast.makeText(this, "Este móvil no calcula profundidad: el plano será menos detallado.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.capture_no_depth, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -367,7 +366,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
                 tracking = true;
                 addPathPoint(currentRef, px, pz);
                 depth.onFrame(frame, cam, depthSupported, anchor);
-                trackingMessage = fewFeatures() ? "Poca textura: apunta a muebles u objetos, no a paredes lisas de cerca" : "";
+                trackingMessage = fewFeatures() ? getString(R.string.capture_few_features) : "";
             } else {
                 tracking = false;
                 trackingMessage = reason(cam.getTrackingFailureReason());
@@ -473,20 +472,20 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         return out;
     }
 
-    private static String reason(TrackingFailureReason r) {
+    private String reason(TrackingFailureReason r) {
         switch (r) {
             case INSUFFICIENT_LIGHT:
-                return "Poca luz: enciende alguna luz";
+                return getString(R.string.capture_low_light);
             case EXCESSIVE_MOTION:
-                return "Mueves el móvil muy rápido";
+                return getString(R.string.capture_too_fast);
             case INSUFFICIENT_FEATURES:
-                return "Apunta a zonas con más detalle (no a paredes lisas)";
+                return getString(R.string.capture_more_detail);
             case CAMERA_UNAVAILABLE:
-                return "Cámara no disponible";
+                return getString(R.string.capture_camera_unavailable);
             case BAD_STATE:
             case NONE:
             default:
-                return "Buscando referencias: mueve el móvil despacio";
+                return getString(R.string.capture_searching);
         }
     }
 
@@ -526,10 +525,9 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         StringBuilder sb = new StringBuilder();
         long secs = (SystemClock.elapsedRealtime() - startTime) / 1000;
         if (!trackingMessage.isEmpty()) sb.append("⚠ ").append(trackingMessage).append('\n');
-        sb.append(Format.of("Tiempo %d:%02d · Recorrido %.1f m · Medidas %d%n",
-                secs / 60, secs % 60, pathDistance, sampler.count()));
-        sb.append(Format.of("Puntos 3D: %d %s%n", voxelCount,
-                depthSupported ? "(profundidad activa)" : "(sin profundidad)"));
+        sb.append(getString(R.string.capture_status, secs / 60, secs % 60, pathDistance, sampler.count())).append('\n');
+        sb.append(getString(R.string.capture_points, voxelCount,
+                getString(depthSupported ? R.string.capture_depth_on : R.string.capture_depth_off))).append('\n');
         sb.append("Wi-Fi: ").append(fmt(sampler.lastWifi, "dBm"))
                 .append("   4G: ").append(fmt(sampler.lastLteRsrp, "dBm"))
                 .append(" / SINR ").append(fmt(sampler.lastLteSinr, "dB"));
@@ -539,12 +537,12 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
         }
         String cell = sampler.lastCell;
         if (cell != null && !cell.isEmpty()) sb.append('\n').append(cell);
-        sb.append("\nCamina despacio, apunta al suelo y a los muebles; no acerques la cámara a paredes lisas.");
+        sb.append('\n').append(getString(R.string.capture_hint));
         info.setText(sb.toString());
     }
 
     private static String fmt(float v, String unit) {
-        return Float.isNaN(v) ? "—" : Format.of("%.0f %s", v, unit);
+        return Float.isNaN(v) ? "—" : String.format(Locale.ROOT, "%.0f %s", v, unit);
     }
 
     private void finishCapture(VoxelCloud cloud, Cloud3D colored, float[] pcopy, float floorHint) {
@@ -579,7 +577,7 @@ public class CaptureActivity extends Activity implements GLSurfaceView.Renderer 
             } catch (Exception e) {
                 Log.e(TAG, "Error guardando", e);
                 ui.post(() -> {
-                    Toast.makeText(this, "Error al guardar: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, getString(R.string.capture_save_error, e.getMessage()), Toast.LENGTH_LONG).show();
                     finish();
                 });
             }

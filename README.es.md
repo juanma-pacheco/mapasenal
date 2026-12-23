@@ -19,6 +19,13 @@ y con la profundidad por cámara (Depth API).
    la app no usa el GPS ni envía nada a internet.
 5. Deja activada la ubicación del móvil (el ajuste general) durante la medición.
 
+## Idioma
+
+La app sigue el idioma del teléfono: español (castellano) si el teléfono está en español e inglés
+en cualquier otro caso. Para cambiarlo, toca **Idioma** en la barra superior de la pantalla
+principal y elige entre el idioma del teléfono, Español o English. El informe (`informe.txt`) y
+el visor 3D exportado salen en el mismo idioma.
+
 ## Medir
 
 1. "Nueva medición". Mueve el móvil despacio unos segundos hasta que desaparezca el aviso de
@@ -34,8 +41,9 @@ y con la profundidad por cámara (Depth API).
 
 ## Resultado
 
-- Selector de métrica: Wi-Fi RSSI, 4G RSRP / RSRQ / SINR y 5G SS-RSRP / SS-SINR (las que tu
-  móvil haya reportado), o "Solo plano".
+- Selector del mapa de calor: **Wi-Fi**, **4G**, **5G** o **Plano** (solo el plano). Una
+  tecnología sale en gris si tiene menos de 5 medidas. En 4G y 5G, una segunda fila elige la
+  magnitud: RSRP / RSRQ / SINR en 4G y SS-RSRP / SS-SINR en 5G (las que tu móvil haya reportado).
 - Colores de rojo (malo) a verde (bueno). La raya de la leyenda marca el umbral de "malo"
   (p. ej. −67 dBm en Wi-Fi, que es lo mínimo recomendable para llamadas por wifi).
 - La zona coloreada se vuelve más transparente cuanto más lejos está de una medida real.

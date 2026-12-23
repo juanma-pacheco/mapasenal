@@ -1,19 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- English is the default; Spanish lives in values-es. Keep both files in step. -->
 <resources>
-    <string name="app_name">Mapa de señal</string>
+    <string name="app_name">Signal Map</string>
 
-    <string name="main_intro">Recorre la casa con el móvil delante, a la altura del pecho. La cámara calcula la forma de las habitaciones y los muebles mientras se registra la señal Wi-Fi y móvil. Al terminar verás el plano con el mapa de calor.\n\nConsejos: buena luz, camina despacio, apunta al suelo, a los muebles y a las esquinas, e inclina el móvil arriba y abajo de vez en cuando. No acerques la cámara a paredes o puertas lisas: sin detalles que seguir, el móvil pierde la referencia. No salgas de la app durante la medición.</string>
-    <string name="main_new_measurement">Nueva medición</string>
-    <string name="main_saved_header">Mediciones guardadas (mantén pulsado para borrar):</string>
-    <string name="main_no_measurements">Aún no hay mediciones. Pulsa «Nueva medición» para empezar.</string>
-    <string name="main_delete_question">¿Borrar la medición del %1$s?</string>
-    <string name="main_delete">Borrar</string>
-    <string name="main_cancel">Cancelar</string>
+    <string name="splash_tagline">Wi-Fi and mobile coverage, room by room</string>
+    <string name="splash_version">Version %1$s</string>
 
-    <string name="capture_finish">Terminar y procesar</string>
-    <string name="capture_saving">Guardando…</string>
+    <string name="main_intro">Walk around the home holding the phone in front of you, at chest height. The camera works out the shape of the rooms and the furniture while the Wi-Fi and mobile signal is recorded. When you finish you will see the floor plan with the heat map.\n\nTips: good light, walk slowly, point at the floor, the furniture and the corners, and tilt the phone up and down now and then. Do not bring the camera close to plain walls or doors: with no detail to follow, the phone loses track. Do not leave the app while measuring.</string>
+    <string name="main_new_measurement">New measurement</string>
+    <string name="main_saved_header">Saved measurements (long press to delete):</string>
+    <string name="main_no_measurements">No measurements yet. Tap «New measurement» to start.</string>
+    <string name="main_delete_question">Delete the measurement from %1$s?</string>
+    <string name="main_delete">Delete</string>
+    <string name="main_cancel">Cancel</string>
+    <string name="main_ar_ok">✓ Augmented reality supported</string>
+    <string name="main_ar_checking">Checking augmented reality support…</string>
+    <string name="main_ar_unsupported">✗ This phone does not support ARCore</string>
+    <string name="main_location_off">⚠ Turn on the phone\'s location: without it Android does not allow reading the 4G/5G cells.</string>
+    <string name="main_no_camera">The camera is needed to measure</string>
+    <string name="main_no_location">Without location the Wi-Fi and mobile strength will be measured, but not which cell you use</string>
 
-    <string name="result_view_3d">Ver en 3D</string>
-    <string name="result_view_3d_preparing">Preparando la vista 3D…</string>
-    <string name="result_view_3d_error">No se pudo abrir la vista 3D: %1$s</string>
+    <string name="menu_language">Language</string>
+    <string name="language_title">Language</string>
+    <string name="language_system">Phone language (%1$s)</string>
+    <string name="language_es" translatable="false">Español</string>
+    <string name="language_en" translatable="false">English</string>
+
+    <string name="capture_finish">Finish and process</string>
+    <string name="capture_saving">Saving…</string>
+    <string name="capture_starting">Starting camera…</string>
+    <string name="capture_no_camera_permission">Camera permission is needed</string>
+    <string name="capture_install_arcore">Install or update \"Google Play Services for AR\" from the Play Store.</string>
+    <string name="capture_unsupported">This phone does not support ARCore.</string>
+    <string name="capture_ar_error">Could not start augmented reality: %1$s</string>
+    <string name="capture_camera_busy">The camera is not available. Close other apps that use it.</string>
+    <string name="capture_no_depth">This phone does not compute depth: the floor plan will be less detailed.</string>
+    <string name="capture_few_features">Little texture: point at furniture or objects, not at plain walls up close</string>
+    <string name="capture_low_light">Low light: turn on a light</string>
+    <string name="capture_too_fast">You are moving the phone too fast</string>
+    <string name="capture_more_detail">Point at areas with more detail (not plain walls)</string>
+    <string name="capture_camera_unavailable">Camera not available</string>
+    <string name="capture_searching">Looking for reference points: move the phone slowly</string>
+    <string name="capture_status">Time %1$d:%2$02d · Path %3$.1f m · Samples %4$d</string>
+    <string name="capture_points">3D points: %1$d %2$s</string>
+    <string name="capture_depth_on">(depth active)</string>
+    <string name="capture_depth_off">(no depth)</string>
+    <string name="capture_hint">Walk slowly, point at the floor and the furniture; do not bring the camera close to plain walls.</string>
+    <string name="capture_save_error">Error saving: %1$s</string>
+    <string name="capture_no_location_cells">No location permission: the cells cannot be read</string>
+
+    <string name="result_title">Measurement %1$s</string>
+    <string name="result_loading">Loading…</string>
+    <string name="result_error">Error while processing: %1$s</string>
+    <string name="result_no_samples">No signal samples (was tracking lost?). Only the floor plan is shown.</string>
+    <string name="result_hint">Pinch to zoom · double tap to fit</string>
+    <string name="result_plan_only">Plan</string>
+    <string name="result_no_data">No %1$s measurements</string>
+    <string name="result_save_images">Save images</string>
+    <string name="result_export">Export data</string>
+    <string name="result_images_saved">%1$d images saved in Pictures/MapaSenal</string>
+    <string name="result_export_saved">Saved in Downloads/MapaSenal</string>
+    <string name="result_share">Share measurement</string>
+    <string name="result_error_generic">Error: %1$s</string>
+    <string name="result_cells_lte">4G cells used (number of samples):</string>
+    <string name="result_cells_nr">5G cells seen:</string>
+    <string name="result_device">Phone: %1$s (Android %2$s), operator %3$s, depth %4$s, duration %5$d s</string>
+    <string name="yes">yes</string>
+    <string name="no">no</string>
+    <string name="result_view_3d">View in 3D</string>
+    <string name="result_view_3d_preparing">Preparing the 3D view…</string>
+    <string name="result_view_3d_error">Could not open the 3D view: %1$s</string>
+
+    <string name="stage_reading">Reading 3D points</string>
+    <string name="stage_floor">Finding floor and ceiling</string>
+    <string name="stage_classify">Sorting walls and objects</string>
+    <string name="stage_walls">Tracing walls</string>
+    <string name="stage_objects">Measuring objects</string>
+    <string name="stage_signal">Interpolating the signal</string>
+    <string name="stage_done">Done</string>
+
+    <string name="map_threshold">%1$.0f threshold</string>
+    <string name="map_legend">● start   — path   ▭ object   ┅ table/shelf</string>
 </resources>

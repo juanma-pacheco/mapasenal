@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 
+import app.mapasenal.R;
 import app.mapasenal.core.AnchoredCapture;
 import app.mapasenal.core.Metric;
 import app.mapasenal.core.Sample;
@@ -76,12 +77,14 @@ public final class SignalSampler {
     public volatile float lastNrRsrp = Float.NaN, lastNrSinr = Float.NaN;
     public volatile String lastCell = "";
     private volatile JSONObject servingLte, servingNr;
+    private final String noLocationText;
 
     public SignalSampler(Context ctx, PoseSource poseSource) {
         Context app = ctx.getApplicationContext();
         this.tm = app.getSystemService(TelephonyManager.class);
         this.wm = app.getSystemService(WifiManager.class);
         this.poseSource = poseSource;
+        this.noLocationText = ctx.getString(R.string.capture_no_location_cells);
     }
 
     public void start() {
@@ -227,7 +230,7 @@ public final class SignalSampler {
                 }
             });
         } catch (SecurityException se) {
-            lastCell = "Sin permiso de ubicación: no se pueden leer las celdas";
+            lastCell = noLocationText;
         } catch (Throwable t) {
             Log.w(TAG, "Celdas", t);
         }

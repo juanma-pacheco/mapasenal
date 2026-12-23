@@ -15,8 +15,11 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 
+import app.mapasenal.R;
 import app.mapasenal.core.Cloud3D;
 import app.mapasenal.core.Format;
+import app.mapasenal.core.Lang;
+import app.mapasenal.ui.AppLanguage;
 
 /**
  * Ficheros de la vista 3D de una medición: nube.ply (nube con color en formato estándar) y
@@ -31,8 +34,13 @@ public final class Viewer3D {
     private Viewer3D() {
     }
 
-    public static String title(File dir) {
-        return "Medición " + Format.sessionLabel(dir.getName());
+    public static String title(Context c, File dir) {
+        return c.getString(R.string.result_title, Format.sessionLabel(dir.getName()));
+    }
+
+    /** Idioma de la interfaz del visor ("es" o "en"): el de la app. */
+    public static String lang(Context c) {
+        return AppLanguage.core(c) == Lang.ES ? "es" : "en";
     }
 
     /** Escribe nube.ply y vista_3d.html en la carpeta de la medición. */
@@ -45,7 +53,8 @@ public final class Viewer3D {
 
     private static void writeHtml(Context c, File dir, Cloud3D cloud, float[] path) throws IOException {
         // El visor carga todo en memoria: en sitios muy grandes se aligera (el PLY va completo)
-        String html = cloud.limit(MAX_VIEWER_POINTS).viewerHtml(template(c), title(dir), path);
+        // El idioma que se guarda vale para abrir el fichero fuera de la app; dentro se pasa en la URL
+        String html = cloud.limit(MAX_VIEWER_POINTS).viewerHtml(template(c), title(c, dir), path, AppLanguage.core(c));
         try (Writer w = new OutputStreamWriter(new FileOutputStream(new File(dir, HTML)), StandardCharsets.UTF_8)) {
             w.write(html);
         }

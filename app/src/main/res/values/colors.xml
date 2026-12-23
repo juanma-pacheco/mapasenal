@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#1A9850</color>
+    <color name="brand_dark">#137040</color>
+    <!-- Fondo de la pantalla de entrada (el verde oscuro del icono) -->
+    <color name="splash_background">#0F4A33</color>
+</resources>

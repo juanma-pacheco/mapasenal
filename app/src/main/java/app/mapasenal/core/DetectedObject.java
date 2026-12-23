@@ -19,15 +19,8 @@ public final class DetectedObject {
         return elevated;
     }
 
-    public String sizeClass() {
-        if (height < 0.6f) return "bajo";
-        if (height < 1.3f) return "medio";
-        return "alto";
-    }
-
-    public String describe() {
-        return Format.of("%d: %.2f × %.2f m, alto %.2f m%s",
-                id, length, width, height,
-                isElevated() ? Format.of(", superficie a %.2f m con hueco debajo (mesa/estante)", bottom) : "");
+    public String describe(Lang L) {
+        return L.format(L.object(), id, length, width, height,
+                isElevated() ? L.format(L.objectElevated(), bottom) : "");
     }
 }

@@ -22,18 +22,22 @@ public class MapReportTest {
         int[] b = MapReport.badShare(line);
         assertArrayEquals(new int[]{line.indexOf("38%"), line.length(), 38}, b);
         assertNull(MapReport.badShare("Recorrido: 2,3 m, 35 medidas de señal"));
+        String en = "4G RSRP: median -105 dBm (min -116, max -95), 38% of samples below -105 dBm";
+        assertArrayEquals(new int[]{en.indexOf("38%"), en.length(), 38}, MapReport.badShare(en));
     }
 
     @Test
     public void everyMetricLineOfARealReportHasABadShare() throws Exception {
         MapResult r = RecordedSession.load("real_mobile").build();
-        int metricLines = 0;
-        for (String line : MapReport.text(r).split("\n")) {
-            if (line.contains("mediana")) {
-                metricLines++;
-                assertTrue(line, MapReport.badShare(line) != null);
+        for (Lang lang : Lang.values()) {
+            int metricLines = 0;
+            for (String line : MapReport.text(r, lang).split("\n")) {
+                if (line.contains("mediana") || line.contains("median")) {
+                    metricLines++;
+                    assertTrue(line, MapReport.badShare(line) != null);
+                }
             }
+            assertTrue(lang + ": " + metricLines, metricLines == 5);
         }
-        assertTrue(metricLines == 5);
     }
 }

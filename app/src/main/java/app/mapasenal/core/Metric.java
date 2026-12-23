@@ -6,23 +6,29 @@ package app.mapasenal.core;
  * a partir del cual la calidad se considera mala para llamadas y navegación.
  */
 public enum Metric {
-    WIFI_RSSI("Wi-Fi RSSI", "dBm", -90f, -40f, -67f),
-    LTE_RSRP("4G RSRP", "dBm", -125f, -75f, -105f),
-    LTE_RSRQ("4G RSRQ", "dB", -20f, -5f, -15f),
-    LTE_SINR("4G SINR", "dB", -5f, 25f, 3f),
-    NR_RSRP("5G SS-RSRP", "dBm", -125f, -75f, -105f),
-    NR_SINR("5G SS-SINR", "dB", -5f, 25f, 3f);
+    WIFI_RSSI(Tech.WIFI, "RSSI", "dBm", -90f, -40f, -67f),
+    LTE_RSRP(Tech.LTE, "RSRP", "dBm", -125f, -75f, -105f),
+    LTE_RSRQ(Tech.LTE, "RSRQ", "dB", -20f, -5f, -15f),
+    LTE_SINR(Tech.LTE, "SINR", "dB", -5f, 25f, 3f),
+    NR_RSRP(Tech.NR, "SS-RSRP", "dBm", -125f, -75f, -105f),
+    NR_SINR(Tech.NR, "SS-SINR", "dB", -5f, 25f, 3f);
 
     public static final int COUNT = values().length;
 
+    public final Tech tech;
+    /** Magnitud dentro de la tecnología ("RSRP", "SINR"...). */
+    public final String quantity;
+    /** Tecnología y magnitud: "4G RSRP". */
     public final String label;
     public final String unit;
     public final float worst;
     public final float best;
     public final float badBelow;
 
-    Metric(String label, String unit, float worst, float best, float badBelow) {
-        this.label = label;
+    Metric(Tech tech, String quantity, String unit, float worst, float best, float badBelow) {
+        this.tech = tech;
+        this.quantity = quantity;
+        this.label = tech.label + " " + quantity;
         this.unit = unit;
         this.worst = worst;
         this.best = best;
