@@ -45,6 +45,7 @@ public class SplashActivity extends BaseActivity {
         name.setTextColor(Color.WHITE);
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
         name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        name.setGravity(Gravity.CENTER_HORIZONTAL);
         name.setPadding(0, dp(22), 0, dp(6));
         center.addView(name);
 
