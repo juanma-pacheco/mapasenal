@@ -129,6 +129,9 @@ the same language.
 
 ## Building
 
+How the code is organised, testing without the Android SDK, the export format and the analysis
+tools are described in the [developer guide](docs/DEVELOPMENT.md).
+
 Open the folder in Android Studio, or, with the Android SDK installed:
 
     ./gradlew assembleRelease

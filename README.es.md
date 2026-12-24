@@ -121,6 +121,9 @@ el visor 3D exportado salen en el mismo idioma.
 
 ## Compilar
 
+La organización del código, cómo pasar los tests sin el SDK de Android, el formato del export y
+las herramientas de análisis están en la [guía para desarrolladores](docs/DEVELOPMENT.md) (en inglés).
+
 Android Studio (abrir la carpeta) o, con el SDK instalado:
 
     ./gradlew assembleRelease
